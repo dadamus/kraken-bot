@@ -210,7 +210,9 @@ environment. Schedule `bot.py` daily and `bot.py --ha` every 15 minutes with cro
 | `min_trade_eur` | 10 | Smaller orders are skipped |
 | `max_exposure_pct` | 60 | Maximum % of equity in crypto in total |
 | `max_exposure_per_pair_pct` | 30 | Maximum % of equity in one pair |
-| `stop_loss_pct` | 8 | Sell the whole position at −8% from the entry price; also the maximum distance of the model's stop |
+| `stop_loss_pct` | 8 | Sell the whole position at −8% from the entry price; also the maximum distance of the model's stop. With volatility-based stops set it wider, e.g. 20 |
+| `min_stop_atr` | 1 | Minimum distance of a new stop below the price, in daily ATRs (14 days) |
+| `risk_per_trade_pct` | 0 (off) | Size a buy so that a fall to its stop loses at most this % of equity, fees included: a wider stop means a smaller buy |
 | `take_profit_pct` | 15 | Sell the whole position at +15% from the entry price (`0` disables it) |
 | `max_drawdown_pct` / `halt_days` | 20 / 7 | Equity down 20% from the start → no new buys for a week (stops keep working) |
 | `intraday_stops` | `true` | Check stops on every refresh, not only once a day |
@@ -231,10 +233,21 @@ Exposure limits only restrict **new** buys; an existing position above a limit i
 | `max_per_day` | 3 | Maximum extra cycles per day (each is one model call) |
 
 **Stops.** With every buy the model gives `stop_price`, the price at which its thesis no longer holds.
-Code keeps it at least 1 ATR below the price (so ordinary daily noise does not shake the position out)
-and no further than `stop_loss_pct`; without a level it uses 2 ATR. With an open position the model may
-only raise the stop, never lower it. Coins without a stop (e.g. bought outside the bot) get the first one
-the model gives. The fixed −8% stop from the entry price stays active as a backstop.
+Code keeps it at least `min_stop_atr` daily ATRs below the price (default 1, so ordinary daily noise does
+not shake the position out) and no further than `stop_loss_pct`; without a level it uses 2 ATR. With an
+open position the model may only raise the stop, never lower it. Coins without a stop (e.g. bought outside
+the bot) get the first one the model gives. The fixed `stop_loss_pct` stop from the entry price stays
+active as a backstop.
+
+**Volatility-based stops and risk-based size** (off by default). A fixed percentage stop means a different
+thing in a calm and in a wild market: 8 % was 1.2-1.6 daily ATRs in late November 2026 and about 1 ATR in
+December, when an ordinary day could knock the position out. With `min_stop_atr` (e.g. 1.5) the stop keeps its distance in
+ATRs, and with `risk_per_trade_pct` (e.g. 2) the buy is sized so that a fall to that stop costs about the
+same share of the equity whatever the volatility: 2 % of 330 EUR at a 6 % stop allows about 94 EUR, at a
+16 % stop about 39 EUR (fees and slippage of both sides counted). The other limits (`max_trade_eur`,
+exposure, the model's `size_pct`) still apply, so the size is the smallest of them. Raise `stop_loss_pct`
+(e.g. to 20) at the same time, otherwise it caps the stop before the ATR distance is reached. The model
+sees `min_stop_atr` and `risk_per_trade_pct` in `buy_limits`.
 
 **In live mode the stop also rests on Kraken** as a stop-loss order (`exchange_stops`, on by default; not
 in validation mode). It covers the whole position at the higher of the model's stop and the fixed

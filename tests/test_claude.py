@@ -108,6 +108,7 @@ def test_ask_claude_request_and_parsing(cfg, fake_claude):
     content = kw["messages"][0]["content"]
     user = json.loads(content)
     assert user["buy_limits"]["stop_loss_pct"] == 8
+    assert user["buy_limits"]["min_stop_atr"] == 1.0 and user["buy_limits"]["risk_per_trade_pct"] is None
     assert "min_confidence" not in user["buy_limits"]  # shown it, the model anchored its confidence on it
     assert content == json.dumps(user, ensure_ascii=False, separators=(",", ":"))  # compact: fewer tokens
 

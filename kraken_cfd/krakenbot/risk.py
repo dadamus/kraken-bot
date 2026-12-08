@@ -19,12 +19,21 @@ def check_halt(cfg, state, prices):
 
 def stop_level(cfg, price, atr, model_stop):
     """Stop for a buy: the model's invalidation level (default 2 ATR below the price), but no closer than
-    1 ATR (so ordinary noise does not shake us out) and no further than stop_loss_pct."""
-    floor = price * (1 - cfg["risk"]["stop_loss_pct"] / 100)
+    min_stop_atr daily ATRs (default 1, so ordinary noise does not shake us out) and no further than
+    stop_loss_pct. stop_loss_pct wins when the two collide (a very volatile market)."""
+    r = cfg["risk"]
+    floor = price * (1 - r["stop_loss_pct"] / 100)
     if not atr:
         return round(model_stop, 8) if model_stop and floor <= model_stop < price else floor
-    stop = model_stop if model_stop and model_stop < price else price - 2 * atr
-    return round(max(floor, min(stop, price - atr)), 8)
+    k = r.get("min_stop_atr") or 1.0
+    stop = model_stop if model_stop and model_stop < price else price - max(2.0, k) * atr
+    return round(max(floor, min(stop, price - k * atr)), 8)
+
+
+def loss_at_stop(cfg, price, stop):
+    """Share of a buy that is lost when the price falls to the stop, fees and slippage of the buy and of the
+    sale included."""
+    return (price - stop) / price + 2 * (cfg.get("fee_pct", 0) + cfg.get("slippage_pct", 0)) / 100
 
 
 def tighten_stop(cfg, pos, signal, price, atr=None):
@@ -101,11 +110,19 @@ def decide(cfg, state, pair, prices, signal, atr=None):
         room_pair = equity * per_pair_pct / 100 - pos["coin"] * price
         eur = min(state["eur"] * signal["size_pct"] / 100, r["max_trade_eur"],
                   room_total, room_pair, state["eur"])
+        stop = stop_level(cfg, price, atr, signal.get("stop_price"))
+        loss = loss_at_stop(cfg, price, stop)
+        # risk-based size: a fall to the stop costs at most risk_per_trade_pct of the equity, so a wider stop
+        # (a volatile market) means a smaller buy and every stop costs about the same
+        risk_pct = r.get("risk_per_trade_pct")
+        if risk_pct:
+            eur = min(eur, equity * risk_pct / 100 / loss)
         if eur < r["min_trade_eur"]:
             return {"side": "none", "why": t("why_buy_too_small")}
-        stop = stop_level(cfg, price, atr, signal.get("stop_price"))
-        return {"side": "buy", "eur": round(eur, 2), "stop_price": stop,
-                "why": t("why_buy", stop=stop, pct=(stop / price - 1) * 100)}
+        why = t("why_buy", stop=stop, pct=(stop / price - 1) * 100)
+        if risk_pct:
+            why += t("why_buy_risk", risk=eur * loss, pct=eur * loss / equity * 100)
+        return {"side": "buy", "eur": round(eur, 2), "stop_price": stop, "why": why}
 
     coin = pos["coin"] * signal["size_pct"] / 100
     if coin * price < r["min_trade_eur"]:

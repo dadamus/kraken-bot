@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.13.0
+- **Stops by volatility, buys sized by risk** (both off by default). `min_stop_atr` sets how many daily ATRs
+  a new stop keeps below the price at least (was always 1). `risk_per_trade_pct` caps a buy so that a fall
+  to its stop costs at most that share of the equity, fees and slippage of the buy and the sale included: a
+  wider stop means a smaller buy, and every stop costs about the same. Why: the fixed 8 % stop was 1.2-1.6
+  ATR in late November and only about 1 ATR in December 2026 (BTC's daily range 7.9 %), so one ordinary day
+  could sell the position. The other limits still apply and the smallest wins; `stop_loss_pct` remains the
+  outer limit, so raise it (e.g. to 20) together with these. The decision log shows the risk of each buy
+  ("risk at the stop 6.70 EUR (2.0% of equity)"), and the model sees both values in `buy_limits`.
+
 ## 2.12.0
 - **A sale needs no minimum confidence.** `min_confidence` now gates buys only. A sale lowers the risk, and
   in the first month the threshold blocked nothing but sales: three BTC sell calls at 0.58-0.60 on

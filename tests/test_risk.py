@@ -23,6 +23,18 @@ def test_stop_level(cfg, model_stop, atr, expected):
     assert risk.stop_level(cfg, 100.0, atr, model_stop) == pytest.approx(expected)
 
 
+@pytest.mark.parametrize("model_stop, atr, expected", [
+    (97.0, 4.0, 94.0),    # 0.75 ATR - moved out to min_stop_atr 1.5
+    (90.0, 4.0, 90.0),    # 2.5 ATR - the model's level stays
+    (None, 4.0, 92.0),    # no level: 2 ATR
+    (95.0, 10.0, 85.0),   # 1.5 ATR = 15 % - within stop_loss_pct 20 %
+    (95.0, 15.0, 80.0),   # 1.5 ATR = 22.5 % - stop_loss_pct wins
+])
+def test_stop_level_with_min_stop_atr(cfg, model_stop, atr, expected):
+    cfg["risk"].update(min_stop_atr=1.5, stop_loss_pct=20)
+    assert risk.stop_level(cfg, 100.0, atr, model_stop) == pytest.approx(expected)
+
+
 # ---------------------------------------------------------------- tighten_stop
 def test_position_without_stop_gets_first_stop(cfg):
     pos = {"coin": 1.0, "stop_price": None}
@@ -90,6 +102,35 @@ def test_buy_is_capped_by_max_trade(cfg):
     order = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=50), atr=2.0)
     assert order["side"] == "buy" and order["eur"] == 200  # 50% of 1000 = 500, limit 200
     assert order["stop_price"] == 96.0 and "stop 96" in order["why"]
+
+
+def test_risk_based_size_shrinks_with_a_wider_stop(cfg):
+    # 0.5 % of 1000 EUR equity at the stop; the loss counts the stop distance plus fees and slippage
+    # of the buy and the sale (2 x (0.4 + 0.1) % = 1 %)
+    cfg["risk"].update(risk_per_trade_pct=0.5, stop_loss_pct=20)
+    calm = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=50), atr=2.0)
+    assert calm["stop_price"] == 96.0 and calm["eur"] == pytest.approx(100.0)  # 5 / (4 % + 1 %)
+    wild = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=50), atr=4.0)
+    assert wild["stop_price"] == 92.0 and wild["eur"] == pytest.approx(55.56)  # 5 / (8 % + 1 %)
+    assert "risk at the stop 5.00 EUR (0.5% of equity)" in wild["why"]
+
+
+def test_risk_based_size_never_exceeds_the_other_limits(cfg):
+    cfg["risk"]["risk_per_trade_pct"] = 5  # 50 EUR at a 5 % loss would allow 1000 EUR
+    order = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=50), atr=2.0)
+    assert order["eur"] == 200  # max_trade_eur
+    assert "risk at the stop 10.00 EUR (1.0% of equity)" in order["why"]
+
+
+def test_risk_based_size_below_the_minimum_buys_nothing(cfg):
+    cfg["risk"]["risk_per_trade_pct"] = 0.05  # 0.50 EUR at a 9 % loss = 5.56 EUR < min_trade_eur 10
+    order = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=50), atr=4.0)
+    assert order["side"] == "none"
+
+
+def test_without_risk_per_trade_the_size_is_unchanged(cfg):
+    order = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("buy", size_pct=10), atr=2.0)
+    assert order["eur"] == 100 and "risk at the stop" not in order["why"]
 
 
 def test_buy_is_capped_by_pair_exposure(cfg):

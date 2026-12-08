@@ -74,14 +74,16 @@ Respond with JSON in this format (one decision per pair):
     "p_up_3d": number 0-1 - probability that in 3 days (72 h) the price will be higher than price_now;
                give it for EVERY pair, also with hold; 0.5 = no view. These forecasts are scored,
                so do not overstate your confidence - they typically fall within 0.35-0.65,
-    "size_pct": number 0-100 (buy: % of free EUR, sell: % of the position held),
+    "size_pct": number 0-100 (buy: % of free EUR, sell: % of the position held). With
+                buy_limits.risk_per_trade_pct set, code also caps a buy so that a fall to its stop loses at
+                most that % of the equity: a wider stop means a smaller position,
     "stop_price": price in EUR at which your thesis no longer holds (e.g. below support), or null.
-                  With buy: the stop of the new position. Code keeps it at least 1 ATR below the price and
-                  no further than stop_loss_pct; without it 2 ATR is used. With hold and an open position you
-                  may raise the stop (e.g. below a new support), it cannot be lowered (code also trails it
-                  trailing_stop_atr daily ATRs below the highest price since the purchase); a position without a
-                  stop (stop_price null in portfolio.positions) gets the one you give. Current stops are in
-                  portfolio.positions,
+                  With buy: the stop of the new position. Code keeps it at least buy_limits.min_stop_atr
+                  daily ATRs below the price and no further than stop_loss_pct; without it 2 ATR is used.
+                  With hold and an open position you may raise the stop (e.g. below a new support), it cannot
+                  be lowered (code also trails it trailing_stop_atr daily ATRs below the highest price since
+                  the purchase); a position without a stop (stop_price null in portfolio.positions) gets the
+                  one you give. Current stops are in portfolio.positions,
     "reasoning": "1-3 sentences",
     "watch": {"price_above": price in EUR or null, "price_below": price in EUR or null,
               "condition": "1 sentence"} - what would change your call; give it for EVERY pair.

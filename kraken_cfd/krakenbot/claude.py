@@ -84,7 +84,9 @@ def ask_claude(cfg, markets, news, portfolio, context):
                                       "max_exposure_per_pair_pct": r_cfg.get("max_exposure_per_pair_pct",
                                                                              r_cfg["max_exposure_pct"]),
                                       "max_trade_eur": r_cfg["max_trade_eur"],
-                                      "stop_loss_pct": r_cfg["stop_loss_pct"]},
+                                      "stop_loss_pct": r_cfg["stop_loss_pct"],
+                                      "min_stop_atr": r_cfg.get("min_stop_atr") or 1.0,
+                                      "risk_per_trade_pct": r_cfg.get("risk_per_trade_pct") or None},
                        "news_last_24h": news, **context},
                       ensure_ascii=False, separators=(",", ":"))
     # Structured outputs: the API guarantees valid JSON matching the schema. fallbacks="default": if a
