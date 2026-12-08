@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Copies the shared packages into the add-ons that use them.
+"""Copies the shared package into the add-on that uses it.
 
-Home Assistant builds every add-on from its own folder only, so:
-- kraken_cfd and kraken_intraday carry a copy of the Kraken bot's package (kraken_bot/krakenbot: market data,
-  indicators, cost tracking, the Home Assistant client),
-- kraken_intraday also carries a copy of the CFD paper package (kraken_cfd/cfd: the simulated CFD account).
-Run this after changing kraken_bot/krakenbot or kraken_cfd/cfd; the shared-copy tests fail while a copy differs.
+Home Assistant builds every add-on from its own folder only, so kraken_cfd carries a copy of the Kraken bot's
+package (kraken_bot/krakenbot: market data, indicators, cost tracking, the Home Assistant client).
+Run this after changing kraken_bot/krakenbot; the shared-copy test fails while the copy differs.
 
   python scripts/sync_krakenbot.py
 """
@@ -13,9 +11,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-COPIES = [("kraken_bot/krakenbot", "kraken_cfd/krakenbot"),
-          ("kraken_bot/krakenbot", "kraken_intraday/krakenbot"),
-          ("kraken_cfd/cfd", "kraken_intraday/cfd")]
+COPIES = [("kraken_bot/krakenbot", "kraken_cfd/krakenbot")]
 
 
 def main():

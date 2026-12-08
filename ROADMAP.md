@@ -3,7 +3,7 @@
 Where the project stands, what comes next and - just as important - what has to be true before the next
 step. The bot trades real money, so every phase ends with a check, not with a feature list.
 
-Last updated: 2026-11-10 (version 2.10.1; intraday paper add-on 0.1.0).
+Last updated: 2026-12-08 (version 2.11.4; CFD add-on 0.6.1; intraday paper add-on removed).
 
 ## Principles
 
@@ -58,9 +58,10 @@ After roughly a month of live data. Questions, each with the place in the panel 
 | Is the bot too cautious while in cash? (After "hold" with no position, does the price rise more than the round-trip fees within 3-7 days, consistently and across more than one market swing?) | Performance, calls by action (hold, 3d/7d) | If yes: soften the prompt ("cautious", "hold is fine"), lower `min_confidence`, let `watch` also give a buy on a pullback to support, not only on a breakout. If no: keep it, the caution is paying |
 | Does the model earn its cost in periods when the bot sits in cash and the trend rule is also out? | Model cost tile, the bot vs the trend rule | If not: skip the model call in those periods unless a `watch` level or an event fires |
 
-The paper add-ons are read at the same evaluation, not acted on: for the intraday one (started 2026-11-10),
-whether the hourly rules earn after costs (before vs after costs, per instrument) and whether the model book
-beats the rules book by more than the model's cost.
+The intraday paper add-on (hourly rules, the day's regime from the model or from a rule; 2026-11-10 to
+2026-11-24) was removed on 2026-12-08. In two weeks the model book made +4.0 % (27 trades) and the rules book
+-1.2 % (28 trades); costs took about a third of the model book's gross and more than the rules book's whole
+gross. Too short a run to judge, and not worth its upkeep: the hourly scale is not pursued.
 
 Note: with three highly correlated pairs a month is still a small sample. Treat the first evaluation as a
 direction, not a verdict; a firmer one after about three months.
@@ -87,8 +88,7 @@ Not committed - each one is picked only if the data points to it.
   add-on (`kraken_cfd/`): on paper, shadowed on Kraken Derivatives (orders checked, not sent) and, only
   after the evaluation and with two separate opt-ins, live there.
 - Withdrawals or any other money movement by the bot (the API key never gets those permissions).
-- High-frequency trading or reacting within seconds - the model's horizon is 1-3 days. The hourly scale is
-  studied separately and on paper only by the intraday paper add-on (`kraken_intraday/`): fixed hourly
-  rules, the day's regime from the model or from a rule, results before and after costs.
+- High-frequency trading or reacting within seconds - the model's horizon is 1-3 days. Hourly trading was
+  tried on paper (the intraday add-on, removed 2026-12-08): costs eat most of the hourly edge.
 - More data sources for their own sake: the model already sees a lot, and more input mostly adds noise.
 - A "run the model now" button in the panel: the panel stays read-only, and every model call costs money.
