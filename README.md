@@ -30,7 +30,7 @@ Logs, Home Assistant entities, notifications and the model's reasoning are avail
 3. Sends everything to Claude in one request. Claude returns, for every pair, `buy` / `sell` / `hold`,
    a confidence, the probability that the price is higher in 3 days (`p_up_3d`), a stop level and a
    short justification. The response format is enforced with structured outputs.
-4. **Code decides**: minimum confidence, position-size and exposure limits, stop placement, the drawdown halt.
+4. **Code decides**: minimum confidence for a buy, position-size and exposure limits, stop placement, the drawdown halt.
 5. Executes (simulated in paper mode, market orders on Kraken in live mode) and appends one row per pair
    to `decisions.csv`.
 
@@ -205,7 +205,7 @@ environment. Schedule `bot.py` daily and `bot.py --ha` every 15 minutes with cro
 
 | Setting | Default | What it does |
 |---|---|---|
-| `min_confidence` | 0.65 | Weaker signals are ignored |
+| `min_confidence` | 0.65 | Weaker buy signals are ignored; a sell needs no threshold (it lowers the risk). The model is not shown this value |
 | `max_trade_eur` | 200 | Maximum single buy |
 | `min_trade_eur` | 10 | Smaller orders are skipped |
 | `max_exposure_pct` | 60 | Maximum % of equity in crypto in total |

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.12.0
+- **A sale needs no minimum confidence.** `min_confidence` now gates buys only. A sale lowers the risk, and
+  in the first month the threshold blocked nothing but sales: three BTC sell calls at 0.58-0.60 on
+  2026-11-03/04 (BTC at 69 200-69 300 EUR), two days before the stop sold at 67 420. This acts on the real
+  position: the model's "sell" now goes through at any confidence.
+- **The model no longer sees `min_confidence`.** Shown the threshold, it put its confidence right on it: the
+  one buy of the month came at exactly 0.65 (and 19 of 22 CFD opens at exactly that add-on's 0.55), so the
+  gate only measured whether the model wanted to trade. Its confidence values are now its own; read them for
+  a few weeks before changing the threshold.
+- **Compact JSON in the request.** The data for the model is sent without indentation: the same content in
+  fewer input tokens (about 32 000 a call before; on a sample of the data 39 % fewer characters). The model
+  cost tile shows the effect.
+
 ## 2.11.4
 - A transfer between the account's own wallets is no longer a loss or a profit. Kraken books moving EUR or
   coins to the derivatives wallet (or to staking) as a `transfer` (subtype `spottofutures`,

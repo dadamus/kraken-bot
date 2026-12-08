@@ -54,7 +54,7 @@ After roughly a month of live data. Questions, each with the place in the panel 
 | Do stops save money or sell too early? | Performance, stop sales | Adjust `stop_loss_pct`, the 1 ATR minimum distance, `trailing_stop_atr` |
 | Do extra cycles make better calls than the daily one? | Performance, daily vs extra cycles | Tune or switch off `extra_cycles` (or only `watch_levels`) |
 | Is the model cost reasonable against the capital and the result? | Model cost tile | Lower `effort`, fewer extra cycles, a cheaper model for extra cycles |
-| Is `min_confidence` 0.65 blocking good calls or letting bad ones through? | Decision log, calls by confidence | Adjust the threshold |
+| Is `min_confidence` 0.65 blocking good calls or letting bad ones through? | Decision log, calls by confidence | Adjust the threshold. First evaluation (2026-12-08): the model, shown the threshold, put its one buy right on it, and the only calls it blocked were sales; since 2.12.0 it gates buys only and the model no longer sees it |
 | Is the bot too cautious while in cash? (After "hold" with no position, does the price rise more than the round-trip fees within 3-7 days, consistently and across more than one market swing?) | Performance, calls by action (hold, 3d/7d) | If yes: soften the prompt ("cautious", "hold is fine"), lower `min_confidence`, let `watch` also give a buy on a pullback to support, not only on a breakout. If no: keep it, the caution is paying |
 | Does the model earn its cost in periods when the bot sits in cash and the trend rule is also out? | Model cost tile, the bot vs the trend rule | If not: skip the model call in those periods unless a `watch` level or an event fires |
 

@@ -105,8 +105,11 @@ def test_ask_claude_request_and_parsing(cfg, fake_claude):
     assert kw["output_config"]["effort"] == "high"
     assert kw["fallbacks"] == "default" and "server-side-fallback-2026-07-01" in kw["betas"]
     assert 'Write "reasoning", "watch.condition" and "summary" in English.' in kw["system"]
-    user = json.loads(kw["messages"][0]["content"])
+    content = kw["messages"][0]["content"]
+    user = json.loads(content)
     assert user["buy_limits"]["stop_loss_pct"] == 8
+    assert "min_confidence" not in user["buy_limits"]  # shown it, the model anchored its confidence on it
+    assert content == json.dumps(user, ensure_ascii=False, separators=(",", ":"))  # compact: fewer tokens
 
 
 def test_polish_language_asks_for_polish_reasoning(cfg, fake_claude):

@@ -77,15 +77,16 @@ def ask_claude(cfg, markets, news, portfolio, context):
     if not key:
         raise RuntimeError(t("no_anthropic_key"))
     r_cfg = cfg["risk"]
+    # min_confidence is left out on purpose: shown the threshold, the model put its confidence right on it
+    # (the one buy at exactly 0.65), so the gate measured nothing. Compact JSON: the same data in fewer tokens.
     user = json.dumps({"markets": markets, "portfolio": portfolio,
                        "buy_limits": {"max_total_exposure_pct": r_cfg["max_exposure_pct"],
                                       "max_exposure_per_pair_pct": r_cfg.get("max_exposure_per_pair_pct",
                                                                              r_cfg["max_exposure_pct"]),
                                       "max_trade_eur": r_cfg["max_trade_eur"],
-                                      "stop_loss_pct": r_cfg["stop_loss_pct"],
-                                      "min_confidence": r_cfg["min_confidence"]},
+                                      "stop_loss_pct": r_cfg["stop_loss_pct"]},
                        "news_last_24h": news, **context},
-                      ensure_ascii=False, indent=1)
+                      ensure_ascii=False, separators=(",", ":"))
     # Structured outputs: the API guarantees valid JSON matching the schema. fallbacks="default": if a
     # safety classifier declines the request, the API re-runs it on the recommended fallback model.
     client = anthropic.Anthropic(api_key=key, timeout=300, max_retries=3)

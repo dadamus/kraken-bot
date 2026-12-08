@@ -115,6 +115,13 @@ def test_sell_part_of_position(cfg):
     assert order == {"side": "sell", "coin": 0.5, "why": "model signal"}
 
 
+def test_sell_needs_no_confidence_threshold(cfg):
+    # a sale lowers the risk: min_confidence (0.65) only gates buys
+    state = make_state(eur=0, XBTEUR={"coin": 2.0, "entry_price": 90})
+    order = risk.decide(cfg, state, "XBTEUR", PRICES, signal("sell", confidence=0.58, size_pct=100))
+    assert order == {"side": "sell", "coin": 2.0, "why": "model signal"}
+
+
 def test_sell_without_position_does_nothing(cfg):
     order = risk.decide(cfg, make_state(), "XBTEUR", PRICES, signal("sell", size_pct=100))
     assert order["side"] == "none"

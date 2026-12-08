@@ -88,7 +88,9 @@ def decide(cfg, state, pair, prices, signal, atr=None):
 
     if signal["action"] == "hold":
         return {"side": "none", "why": t("why_hold")}
-    if signal["confidence"] < r["min_confidence"]:
+    # only buys need the threshold: a sale lowers the risk, and blocking it keeps a position the model
+    # no longer wants (three BTC sales at 0.58-0.60 were blocked two days before a stop sold lower)
+    if signal["action"] == "buy" and signal["confidence"] < r["min_confidence"]:
         return {"side": "none", "why": t("why_low_conf", conf=signal["confidence"], min=r["min_confidence"])}
 
     if signal["action"] == "buy":
