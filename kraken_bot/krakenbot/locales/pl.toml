@@ -52,6 +52,7 @@ alert_refresh_failing = "Odświeżanie zawiodło {n} razy z rzędu (ceny, Kraken
 alert_refresh_ok = "Odświeżanie znów działa."
 alert_exchange_stop = "Nie udało się złożyć ani sprawdzić zlecenia stop na Krakenie - pozycję chroni teraz tylko bot: {err}"
 trailing_raised = "  [trailing stop] {pair}: stop podniesiony do {level:,.2f} (najwyższa cena od zakupu {peak:,.2f})"
+breakeven_raised = "  [break-even] {pair}: zysk {r:g}x początkowe ryzyko, stop podniesiony do {level:,.2f} (cena wejścia {entry:,.2f} plus prowizja sprzedaży)"
 why_exchange_stop = "STOP na giełdzie (poziom {level})"
 exchange_stop_reasoning = "Zlecenie stop-loss na Krakenie (działa bez Home Assistanta)."
 exchange_stop_placed = "  [stop na Krakenie] {pair}: zlecenie stop-loss na {level}, ilość {volume}"

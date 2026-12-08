@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.14.0
+- **Break-even stop** (`breakeven_r`, default 1, `0` = off). Once the highest price since the purchase is
+  1x the initial risk (the entry price minus the stop set at the buy) above the entry price, the stop moves
+  to the entry price plus the sale's fee and slippage, and the stop order on Kraken follows. The trailing
+  stop alone needs a 2-ATR rise before it reaches the entry price; with today's open BTC position (entry
+  44 625, stop 40 750, ATR 3 439) break-even comes at 48 500 instead of about 51 500. Once per position,
+  only when tighter than the stop, never at or above the current price; checked on every refresh like the
+  trailing stop. The stop set at a buy is kept as `initial_stop` (a position from before 2.14.0 takes its
+  current stop), and the model sees `stop_at_breakeven` in its portfolio. On by default: it acts on the
+  open position as soon as the add-on is updated.
+
 ## 2.13.0
 - **Stops by volatility, buys sized by risk** (both off by default). `min_stop_atr` sets how many daily ATRs
   a new stop keeps below the price at least (was always 1). `risk_per_trade_pct` caps a buy so that a fall

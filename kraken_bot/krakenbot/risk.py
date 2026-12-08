@@ -44,7 +44,7 @@ def tighten_stop(cfg, pos, signal, price, atr=None):
     if pos["coin"] <= 0 or not new or new >= price:
         return None
     if not pos.get("stop_price"):
-        pos["stop_price"] = stop_level(cfg, price, atr, new)
+        pos["stop_price"] = pos["initial_stop"] = stop_level(cfg, price, atr, new)
         return pos["stop_price"]
     if pos["stop_price"] < new:
         pos["stop_price"] = round(new, 8)
@@ -63,6 +63,34 @@ def trail_stop(cfg, pos, price, atr):
     level = round(pos["peak_price"] - k * atr, 8)
     current = pos.get("stop_price")
     if level >= price or (current and level < current + 0.1 * atr):
+        return None
+    pos["stop_price"] = level
+    return level
+
+
+def breakeven_stop(cfg, pos, price):
+    """Break-even: once the highest price since the purchase is breakeven_r times the initial risk (entry
+    price to the stop set at the buy) above the entry price, the stop moves to the price at which a sale gets
+    the entry price back after the sale's fee and slippage. Once per position, and only when that is tighter
+    than the current stop; never at or above the current price (that would sell at once). A position from
+    before this rule takes its current stop as the initial one. Returns the new level or None."""
+    k = cfg["risk"].get("breakeven_r", 1.0)
+    entry = pos.get("entry_price")
+    if not k or pos.get("breakeven") or not entry or pos["coin"] * price < cfg["risk"]["min_trade_eur"]:
+        return None
+    if not pos.get("initial_stop"):
+        if not pos.get("stop_price"):
+            return None
+        pos["initial_stop"] = pos["stop_price"]
+    risk_dist = entry - pos["initial_stop"]
+    peak = max(pos.get("peak_price") or price, price)
+    if risk_dist <= 0 or peak - entry < k * risk_dist:
+        return None
+    level = round(entry * (1 + (cfg.get("fee_pct", 0) + cfg.get("slippage_pct", 0)) / 100), 8)
+    if level >= price:  # the price is back below it: wait, the peak condition stays met
+        return None
+    pos["breakeven"] = True
+    if pos.get("stop_price") and pos["stop_price"] >= level:  # the stop is already at least as tight
         return None
     pos["stop_price"] = level
     return level

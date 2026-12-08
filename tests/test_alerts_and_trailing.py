@@ -128,6 +128,82 @@ def test_peak_is_set_on_buy_and_cleared_on_sale(cfg):
     assert pos["peak_price"] is None
 
 
+# ---------------------------------------------------------------- break-even
+def bought(**kw):  # entry 60 000, stop at the buy 57 000: the initial risk (1R) is 3 000
+    return {"coin": 0.01, "entry_price": 60000.0, "stop_price": 57000.0, "initial_stop": 57000.0, **kw}
+
+
+def test_breakeven_moves_the_stop_after_1r(cfg):
+    pos = bought()
+    assert risk.breakeven_stop(cfg, pos, 62900.0) is None  # 0.97R
+    # the entry price plus the sale's fee and slippage (0.4 + 0.1 %): a sale there gets the entry back
+    assert risk.breakeven_stop(cfg, pos, 63000.0) == pytest.approx(60300.0)
+    assert pos["stop_price"] == pytest.approx(60300.0) and pos["breakeven"] is True
+    pos["stop_price"] = 59000.0  # once per position, even if the stop were lower again
+    assert risk.breakeven_stop(cfg, pos, 64000.0) is None
+
+
+def test_breakeven_counts_the_peak_since_the_purchase(cfg):
+    pos = bought(peak_price=63100.0)  # 1R was reached between two refreshes
+    assert risk.breakeven_stop(cfg, pos, 61000.0) == pytest.approx(60300.0)
+
+
+def test_breakeven_waits_while_the_price_is_below_the_level(cfg):
+    pos = bought(peak_price=63100.0)
+    assert risk.breakeven_stop(cfg, pos, 60200.0) is None and not pos.get("breakeven")  # would sell at once
+    assert risk.breakeven_stop(cfg, pos, 60500.0) == pytest.approx(60300.0)
+
+
+def test_breakeven_never_lowers_a_tighter_stop(cfg):
+    pos = bought(stop_price=61000.0)  # the trailing stop or the model is already above break-even
+    assert risk.breakeven_stop(cfg, pos, 63000.0) is None
+    assert pos["stop_price"] == 61000.0 and pos["breakeven"] is True
+
+
+def test_breakeven_takes_the_current_stop_of_an_older_position(cfg):
+    pos = {"coin": 0.01, "entry_price": 60000.0, "stop_price": 57000.0}  # from before 2.14.0
+    assert risk.breakeven_stop(cfg, pos, 62000.0) is None and pos["initial_stop"] == 57000.0
+    assert risk.breakeven_stop(cfg, pos, 63000.0) == pytest.approx(60300.0)
+
+
+def test_breakeven_off_without_stop_entry_position_or_when_disabled(cfg):
+    assert risk.breakeven_stop(cfg, bought(stop_price=None, initial_stop=None), 70000.0) is None
+    assert risk.breakeven_stop(cfg, bought(entry_price=None), 70000.0) is None
+    assert risk.breakeven_stop(cfg, bought(coin=0.0001), 70000.0) is None  # 7 EUR: dust
+    cfg["risk"]["breakeven_r"] = 0
+    assert risk.breakeven_stop(cfg, bought(), 70000.0) is None
+    cfg["risk"]["breakeven_r"] = 2
+    assert risk.breakeven_stop(cfg, bought(), 65900.0) is None
+    assert risk.breakeven_stop(cfg, bought(), 66000.0) == pytest.approx(60300.0)
+
+
+def test_a_buy_sets_the_initial_stop_and_a_sale_clears_it(cfg):
+    from krakenbot import portfolio
+    state = make_state()
+    portfolio.paper_execute(cfg, state, "XBTEUR", {"side": "buy", "eur": 100.0, "stop_price": 92.0}, 100.0)
+    pos = state["positions"]["XBTEUR"]
+    assert pos["initial_stop"] == 92.0 and "breakeven" not in pos
+    pos["breakeven"] = True
+    portfolio.paper_execute(cfg, state, "XBTEUR", {"side": "buy", "eur": 50.0, "stop_price": 95.0}, 104.0)
+    assert pos["initial_stop"] == 95.0 and "breakeven" not in pos  # adding: a new thesis, a new risk
+    portfolio.paper_execute(cfg, state, "XBTEUR", {"side": "sell", "coin": pos["coin"]}, 120.0)
+    assert "initial_stop" not in pos and "breakeven" not in pos
+
+
+def test_refresh_moves_the_stop_to_breakeven_and_saves_it(isolated, monkeypatch):
+    (isolated / "config.json").write_text(json.dumps(BASE_CFG), encoding="utf-8")
+    state = make_state(eur=0, XBTEUR={"coin": 0.01, "entry_price": 60000.0, "stop_price": 58000.0,
+                                       "initial_stop": 58000.0})
+    state["last_cycle"] = {"date": datetime.now().strftime("%Y-%m-%d %H:%M"), "prices": {}, "atr": {"XBTEUR": 1500.0}}
+    (isolated / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    monkeypatch.setattr(market, "fetch_price", lambda pair: {"XBTEUR": 62500.0, "ETHEUR": 2000.0, "SOLEUR": 80.0}[pair])
+    monkeypatch.setattr(sys, "argv", ["bot.py", "--ha"])
+    cli.main()
+    saved = json.loads((isolated / "state.json").read_text(encoding="utf-8"))["positions"]["XBTEUR"]
+    # trailing alone: 62 500 - 2 x 1 500 = 59 500; break-even (1R = 2 000 reached) lifts it to 60 300
+    assert saved["stop_price"] == pytest.approx(60300.0) and saved["breakeven"] is True
+
+
 def test_refresh_raises_the_stop_and_saves_it(isolated, monkeypatch):
     (isolated / "config.json").write_text(json.dumps(BASE_CFG), encoding="utf-8")
     state = make_state(eur=0, XBTEUR={"coin": 0.01, "entry_price": 60000.0, "stop_price": 57000.0})

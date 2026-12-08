@@ -53,9 +53,15 @@ def refresh(cfg, state, live, mode):
     atr = (state.get("last_cycle") or {}).get("atr") or {}
     trailed = False
     for pair, price in prices.items():  # the stop follows the highest price since the purchase
-        level = risk.trail_stop(cfg, state["positions"][pair], price, atr.get(pair))
+        pos = state["positions"][pair]
+        level = risk.trail_stop(cfg, pos, price, atr.get(pair))
         if level:
-            print(t("trailing_raised", pair=pair, level=level, peak=state["positions"][pair]["peak_price"]))
+            print(t("trailing_raised", pair=pair, level=level, peak=pos["peak_price"]))
+            trailed = True
+        level = risk.breakeven_stop(cfg, pos, price)
+        if level:
+            print(t("breakeven_raised", pair=pair, r=cfg["risk"].get("breakeven_r", 1.0), level=level,
+                    entry=pos["entry_price"]))
             trailed = True
     rows = guard.guard(cfg, state, prices, live, info)
     rows += exchange_stops.sync(cfg, state, info, prices, live)
@@ -131,7 +137,7 @@ def daily_cycle(cfg, state, live, offline_mode, mode, trigger=None):
         try:
             time.sleep(2)  # give market orders a moment to settle
             for pair in pairs:  # stops set in this cycle only live in the working copy
-                for key in ("stop_price", "exchange_stop"):
+                for key in ("stop_price", "exchange_stop", "initial_stop", "breakeven"):
                     state["positions"][pair][key] = book["positions"][pair].get(key)
                 if book["positions"][pair].get("pending_buy"):  # a buy sent in this cycle (kraken.sync_live)
                     state["positions"][pair]["pending_buy"] = book["positions"][pair]["pending_buy"]
@@ -238,6 +244,7 @@ def portfolio_view(state, prices, pairs):
     view = {pair: {"coin": positions[pair]["coin"],
                    "entry_price": positions[pair]["entry_price"],
                    "stop_price": positions[pair].get("stop_price"),
+                   "stop_at_breakeven": bool(positions[pair].get("breakeven")),
                    "value_eur": round(positions[pair]["coin"] * prices[pair], 2)}
             for pair in pairs}
     for pair, exit_ in claude.last_exits(pairs, prices).items():

@@ -52,6 +52,7 @@ alert_refresh_failing = "Refresh failed {n} times in a row (prices, Kraken, stop
 alert_refresh_ok = "Refresh works again."
 alert_exchange_stop = "The stop order on Kraken could not be placed or checked - only the bot protects the position now: {err}"
 trailing_raised = "  [trailing stop] {pair}: stop raised to {level:,.2f} (highest price since the purchase {peak:,.2f})"
+breakeven_raised = "  [break-even] {pair}: up {r:g}x the initial risk, stop raised to {level:,.2f} (entry price {entry:,.2f} plus the sale's fee)"
 why_exchange_stop = "STOP on the exchange (level {level})"
 exchange_stop_reasoning = "Stop-loss order resting on Kraken (works without Home Assistant)."
 exchange_stop_placed = "  [Kraken stop] {pair}: stop-loss order at {level} for {volume}"

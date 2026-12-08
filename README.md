@@ -218,6 +218,7 @@ environment. Schedule `bot.py` daily and `bot.py --ha` every 15 minutes with cro
 | `intraday_stops` | `true` | Check stops on every refresh, not only once a day |
 | `exchange_stops` | `true` | Live mode: keep the stop as a stop-loss order on Kraken (needs Cancel & Close Orders) |
 | `trailing_stop_atr` | 2 | Trailing stop: keep the stop this many daily ATRs below the highest price since the purchase (only raises it; `0` = off) |
+| `breakeven_r` | 1 | Break-even: once the highest price since the purchase is this many times the initial risk above the entry price, move the stop to the entry price plus the sale's fee (`0` = off) |
 
 Exposure limits only restrict **new** buys; an existing position above a limit is never sold because of it.
 
@@ -267,6 +268,15 @@ also becomes a market sell once triggered, so in a fast crash the sale can still
 stop `trailing_stop_atr` daily ATRs (default 2) below it. It only ever raises the stop, by at least 0.1 ATR
 at a time, so a rally locks in part of the gain without waiting for the model; the stop order on Kraken
 follows. The model may still raise the stop further.
+
+**Break-even.** Once the highest price since the purchase is `breakeven_r` (default 1) times the initial
+risk above the entry price - the initial risk being the distance from the entry price to the stop set at
+the buy - the stop moves to the entry price plus the sale's fee and slippage. From then on the position
+cannot end in a loss, short of a gap through the stop. It happens once per position, only when that level
+is tighter than the stop, and never at or above the current price. With an initial stop of 1.5 ATR it
+comes at +1.5 ATR, before the trailing stop (2 ATR below the peak) gets to the entry price; with a 2-ATR
+stop both reach it at the same point and break-even only adds the fees. A position from before 2.14.0
+takes its current stop as the initial one. The model sees `stop_at_breakeven` in its portfolio.
 
 **Alerts.** With `home_assistant.notify` set, the bot also sends a push notification when it needs
 attention: a model cycle (daily or extra) fails, refreshes fail three times in a row (and again when they

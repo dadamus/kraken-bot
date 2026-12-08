@@ -218,6 +218,9 @@ def sync_live(cfg, state, prices):
                                     "stop_price": old.get("stop_price") if coin >= min_coin else None,
                                     "exchange_stop": old.get("exchange_stop"),  # reconciled by exchange_stops
                                     "peak_price": old.get("peak_price") if coin >= min_coin else None}
+        for key in ("initial_stop", "breakeven"):  # the break-even rule's memory (risk.breakeven_stop)
+            if coin >= min_coin and old.get(key):
+                state["positions"][pair][key] = old[key]
         if pending:
             state["positions"][pair]["pending_buy"] = pending
     now = datetime.now().strftime("%Y-%m-%d %H:%M")

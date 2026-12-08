@@ -66,7 +66,8 @@ def paper_execute(cfg, state, pair, order, price):
         pos["coin"] += coin
         pos["entry_price"] = (old_cost + order["eur"]) / pos["coin"]
         if order.get("stop_price"):  # adding to a position: the stop of the latest thesis applies
-            pos["stop_price"] = order["stop_price"]
+            pos["stop_price"] = pos["initial_stop"] = order["stop_price"]  # initial_stop: the risk for break-even
+            pos.pop("breakeven", None)
         pos["peak_price"] = max(pos.get("peak_price") or fill, fill)
         return fill, coin
     if order["side"] == "sell":
@@ -77,5 +78,7 @@ def paper_execute(cfg, state, pair, order, price):
         if pos["coin"] < 1e-9:
             pos["coin"], pos["entry_price"], pos["stop_price"] = 0.0, None, None
             pos["peak_price"] = None
+            pos.pop("initial_stop", None)
+            pos.pop("breakeven", None)
         return fill, coin
     return None, 0.0

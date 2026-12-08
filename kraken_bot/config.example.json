@@ -22,7 +22,8 @@
     "halt_days": 7,
     "intraday_stops": true,
     "exchange_stops": true,
-    "trailing_stop_atr": 2
+    "trailing_stop_atr": 2,
+    "breakeven_r": 1
   },
   "extra_cycles": {
     "enabled": true,

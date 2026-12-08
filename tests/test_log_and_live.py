@@ -149,6 +149,18 @@ def fake_kraken(monkeypatch):
     return k
 
 
+def test_sync_keeps_the_breakeven_memory_until_the_position_is_gone(cfg, fake_kraken):
+    cfg["pairs"], cfg["entry_prices"] = ["XBTEUR"], {"XBTEUR": 60000}
+    state = make_state(eur=999, XBTEUR={"coin": 5, "entry_price": 1, "stop_price": 65000,
+                                        "initial_stop": 57000, "breakeven": True})
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    pos = state["positions"]["XBTEUR"]
+    assert pos["initial_stop"] == 57000 and pos["breakeven"] is True
+    fake_kraken["balance"] = {"ZEUR": "700", "XXBT": "0"}  # the position was sold
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    assert "initial_stop" not in state["positions"]["XBTEUR"] and "breakeven" not in state["positions"]["XBTEUR"]
+
+
 def test_sync_uses_real_balance_and_keeps_stop(cfg, fake_kraken):
     cfg["pairs"], cfg["entry_prices"] = ["XBTEUR"], {"XBTEUR": 60000}
     state = make_state(eur=999, XBTEUR={"coin": 5, "entry_price": 1, "stop_price": 65000})
