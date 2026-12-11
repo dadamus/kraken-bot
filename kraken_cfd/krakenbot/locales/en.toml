@@ -89,6 +89,7 @@ cash_flow_line = "  {kind}: {amount:+.8g} {asset} ({eur:+,.2f} EUR) - return ref
 cash_flow_deposit = "Deposit"
 cash_flow_withdrawal = "Withdrawal"
 cash_flow_transfer = "Transfer between wallets"
+cash_flow_twice = "  {kind}: {amount:+.8g} {asset} is a second ledger entry of a move already counted (Kraken books a transfer to or from the derivatives wallet twice) - counted once, return reference {start:,.2f} EUR"
 ledger_failed = "  WARNING: could not read deposits/withdrawals ({err}) - give the API key the \"Query Ledger Entries\" permission, otherwise a deposit shows up as profit"
 entry_source_history = "trade history"
 entry_source_manual = "manual"

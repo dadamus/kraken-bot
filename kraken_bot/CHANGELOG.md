@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.14.1
+- **A transfer to the derivatives wallet is counted once.** Kraken books such a transfer as two ledger
+  entries: on 2026-12-11 one 50 EUR transfer to the derivatives wallet showed up as two "transfer /
+  spottofutures" entries of -50 EUR at the same moment, while the balance went down 50 once. The bot
+  counted both, so the return reference (`start_eur`) and the "do nothing" benchmark dropped by 100 EUR
+  instead of 50. The return in the panel was about 17 points too high, and the drawdown halt measured
+  from a reference 50 EUR too low. An entry with the asset and amount of a move already counted, under the
+  same ledger reference (`refid`, now kept with each record) or at the same moment, is skipped.
+  A double count from before is repaired on the first sync after the update (the reference goes back up
+  by 50 EUR, the log says so).
+
 ## 2.14.0
 - **Break-even stop** (`breakeven_r`, default 1, `0` = off). Once the highest price since the purchase is
   1x the initial risk (the entry price minus the stop set at the buy) above the entry price, the stop moves

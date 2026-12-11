@@ -88,10 +88,57 @@ def kraken_ledger(since, max_pages=10):
     return sorted(entries, key=lambda x: float(x["time"]))
 
 
+def same_move(a, b):
+    """Two cash-flow records are one money move: the same asset and amount, under the same ledger reference
+    or at the same moment. Kraken books a transfer to or from the derivatives wallet as two ledger entries
+    (seen 2026-12-11: two "transfer / spottofutures" entries of -50 EUR, same time, the balance down 50 once)."""
+    return (a["asset"] == b["asset"] and abs(a["amount"] - b["amount"]) < 1e-9
+            and ((a.get("refid") and a.get("refid") == b.get("refid")) or abs(flow_ts(a) - flow_ts(b)) < 1e-3))
+
+
+def flow_ts(f):
+    """A cash-flow record's unix time (records from before "ts" only have the minute)."""
+    return f.get("ts") or datetime.strptime(f["time"], "%Y-%m-%d %H:%M").timestamp()
+
+
+def move_reference(state, info, asset, amount, eur):
+    """Moves the return reference and the "do nothing" benchmark by a flow (negative values undo one)."""
+    state["start_eur"] = round(state["start_eur"] + eur, 2)
+    hold = state.get("hold_start")
+    if hold:  # the benchmark gets the same money, in the same asset
+        pair = next((p for p, i in info.items() if i["base"] == asset), None)
+        if pair:
+            hold["coins"][pair] = hold["coins"].get(pair, 0.0) + amount
+        else:
+            hold["eur"] += amount
+
+
+def flow_kind(f):
+    sub = f.get("subtype") or ""  # e.g. spottofutures: kept so the log shows which wallet it went to
+    return t(f"cash_flow_{f['type']}") + (f" ({sub})" if sub else "")
+
+
+def undo_double_counted_flows(state, info):
+    """Up to 2.14.0 both ledger entries of a transfer to the derivatives wallet were counted: the second
+    record is removed and its move of the reference undone. Records from then carry no refid, so they match
+    by time, asset and amount."""
+    flows, kept = state.get("cash_flows") or [], []
+    for f in flows:
+        if any(same_move(k, f) for k in kept):
+            move_reference(state, info, f["asset"], -f["amount"], -f["eur"])
+            print(t("cash_flow_twice", kind=flow_kind(f), amount=f["amount"], asset=f["asset"],
+                    start=state["start_eur"]))
+        else:
+            kept.append(f)
+    if len(kept) < len(flows):
+        state["cash_flows"] = kept
+
+
 def apply_cash_flows(state, info, prices, entries):
     """Moves the return/drawdown reference (start_eur) by money deposited, withdrawn or moved to / from
     another wallet of the account (FLOW_TYPES), so a deposit is not counted as profit nor a transfer to the
-    derivatives wallet as a loss. Coins are valued at the current price; other assets are ignored."""
+    derivatives wallet as a loss. Coins are valued at the current price; other assets are ignored. A second
+    ledger entry of a move already counted (same_move) is skipped."""
     quote = next(iter(info.values()))["quote"]
     value = {quote: 1.0, **{i["base"]: prices[p] for p, i in info.items()}}
     for x in entries:
@@ -99,22 +146,18 @@ def apply_cash_flows(state, info, prices, entries):
         if x["type"] not in FLOW_TYPES or x["asset"] not in value:
             continue
         amount = float(x["amount"]) - float(x.get("fee") or 0)  # how much the balance changed
+        sub = x.get("subtype") or ""
+        flow = {"time": datetime.fromtimestamp(float(x["time"])).strftime("%Y-%m-%d %H:%M"), "ts": float(x["time"]),
+                "type": x["type"], **({"subtype": sub} if sub else {}), "asset": x["asset"], "amount": amount,
+                **({"refid": x["refid"]} if x.get("refid") else {})}
+        if any(same_move(f, flow) for f in state.get("cash_flows") or []):
+            print(t("cash_flow_twice", kind=flow_kind(flow), amount=amount, asset=x["asset"], start=state["start_eur"]))
+            continue
         eur = amount * value[x["asset"]]
-        state["start_eur"] = round(state["start_eur"] + eur, 2)
-        hold = state.get("hold_start")
-        if hold:  # the "do nothing" benchmark gets the same money, in the same asset
-            pair = next((p for p, i in info.items() if i["base"] == x["asset"]), None)
-            if pair:
-                hold["coins"][pair] = hold["coins"].get(pair, 0.0) + amount
-            else:
-                hold["eur"] += amount
-        sub = x.get("subtype") or ""  # e.g. spottofutures: kept so the log shows which wallet it went to
-        state.setdefault("cash_flows", []).append(
-            {"time": datetime.fromtimestamp(float(x["time"])).strftime("%Y-%m-%d %H:%M"), "ts": float(x["time"]),
-             "type": x["type"], **({"subtype": sub} if sub else {}), "asset": x["asset"], "amount": amount,
-             "eur": round(eur, 2)})
-        kind = t(f"cash_flow_{x['type']}") + (f" ({sub})" if sub else "")
-        print(t("cash_flow_line", kind=kind, amount=amount, asset=x["asset"], eur=eur, start=state["start_eur"]))
+        move_reference(state, info, x["asset"], amount, eur)
+        state.setdefault("cash_flows", []).append({**flow, "eur": round(eur, 2)})
+        print(t("cash_flow_line", kind=flow_kind(flow), amount=amount, asset=x["asset"], eur=eur,
+                start=state["start_eur"]))
 
 
 def holdings_at(state, info, trades, since):
@@ -134,8 +177,7 @@ def holdings_at(state, info, trades, since):
             coins[pair] += vol
             eur -= cost - fee
     for f in state.get("cash_flows") or []:
-        ts = f.get("ts") or datetime.strptime(f["time"], "%Y-%m-%d %H:%M").timestamp()
-        if ts <= since:
+        if flow_ts(f) <= since:
             continue
         pair = next((p for p, i in info.items() if i["base"] == f["asset"]), None)
         if pair:
@@ -239,6 +281,7 @@ def sync_live(cfg, state, prices):
         state["ledger_checked"] = time.time()
     else:
         try:
+            undo_double_counted_flows(state, info)
             apply_cash_flows(state, info, prices, kraken_ledger(state["ledger_checked"]))
         except Exception as e:
             print(t("ledger_failed", err=e))

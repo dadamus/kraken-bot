@@ -233,6 +233,67 @@ def test_transfer_to_the_derivatives_wallet_is_not_a_loss(cfg, fake_kraken, caps
     assert "Transfer between wallets (spottofutures): -40 ZEUR" in capsys.readouterr().out
 
 
+def test_a_transfer_booked_twice_by_kraken_counts_once(cfg, fake_kraken, capsys):
+    """Kraken books a move to the derivatives wallet as two ledger entries (2026-12-11: two -50 EUR
+    "transfer / spottofutures" entries at the same moment, the balance down 50 once)."""
+    cfg["pairs"] = ["XBTEUR"]
+    state = make_state()
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})  # reference 750.5 (50.5 EUR + 0.01 BTC)
+    since, start, hold_eur = state["ledger_checked"], state["start_eur"], state["hold_start"]["eur"]
+
+    fake_kraken["ledger"] = [
+        {**ledger("transfer", "ZEUR", -20, since + 10, subtype="spottofutures"), "refid": "R1"},
+        {**ledger("transfer", "ZEUR", -20, since + 10, subtype="spottofutures"), "refid": "R1"},
+        {**ledger("transfer", "ZEUR", -20, since + 12, subtype="spottofutures"), "refid": "R1"},  # same ref, later
+        {**ledger("transfer", "ZEUR", -20, since + 50, subtype="spottofutures"), "refid": "R2"}]  # a second move
+    fake_kraken["balance"] = {"ZEUR": "10.5", "XXBT": "0.01"}
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+
+    assert state["start_eur"] == pytest.approx(start - 40)
+    assert state["hold_start"]["eur"] == pytest.approx(hold_eur - 40)
+    assert [(f["refid"], f["amount"]) for f in state["cash_flows"]] == [("R1", -20), ("R2", -20)]
+    assert portfolio.equity_of(state, {"XBTEUR": 70000.0}) == pytest.approx(state["start_eur"])  # no fake loss
+    assert capsys.readouterr().out.count("second ledger entry of a move already counted") == 2
+
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})  # nothing new: nothing moves
+    assert state["start_eur"] == pytest.approx(start - 40) and len(state["cash_flows"]) == 2
+
+
+def test_same_amount_at_another_moment_without_refid_is_a_new_move(cfg, fake_kraken):
+    cfg["pairs"] = ["XBTEUR"]
+    state = make_state()
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    since, start = state["ledger_checked"], state["start_eur"]
+    fake_kraken["ledger"] = [ledger("deposit", "ZEUR", 20, since + 10), ledger("deposit", "ZEUR", 20, since + 20)]
+    fake_kraken["balance"] = {"ZEUR": "90.5", "XXBT": "0.01"}
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    assert state["start_eur"] == pytest.approx(start + 40) and len(state["cash_flows"]) == 2
+
+
+def test_a_transfer_counted_twice_before_2_14_1_is_repaired(cfg, fake_kraken, capsys):
+    """The live state of 2026-12-11: one 50 EUR transfer recorded twice (no refid back then), the reference
+    and the benchmark moved by -100. The next sync removes the second record and gives back 50."""
+    cfg["pairs"] = ["XBTEUR"]
+    state = make_state()
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    start, hold_eur, ts = state["start_eur"], state["hold_start"]["eur"], state["ledger_checked"] + 10
+    flow = {"time": "2026-12-11 20:30", "ts": ts, "type": "transfer", "subtype": "spottofutures", "asset": "ZEUR",
+            "amount": -50.0, "eur": -50.0}
+    older = {"time": "2026-12-01 10:00", "type": "deposit", "asset": "ZEUR", "amount": 10.0, "eur": 10.0}  # no ts
+    state["cash_flows"] = [older, dict(flow), dict(flow)]
+    state["start_eur"], state["hold_start"]["eur"] = start - 100, hold_eur - 100
+    state["ledger_checked"] = ts
+
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})
+    assert state["start_eur"] == pytest.approx(start - 50)
+    assert state["hold_start"]["eur"] == pytest.approx(hold_eur - 50)
+    assert state["cash_flows"] == [older, flow]
+    assert "second ledger entry of a move already counted" in capsys.readouterr().out
+
+    kraken.sync_live(cfg, state, {"XBTEUR": 70000.0})  # once only
+    assert state["start_eur"] == pytest.approx(start - 50) and len(state["cash_flows"]) == 2
+
+
 def test_existing_state_starts_tracking_flows_from_now(cfg, fake_kraken):
     cfg["pairs"] = ["XBTEUR"]
     state = make_state()

@@ -89,6 +89,7 @@ cash_flow_line = "  {kind}: {amount:+.8g} {asset} ({eur:+,.2f} EUR) - punkt odni
 cash_flow_deposit = "Wpłata"
 cash_flow_withdrawal = "Wypłata"
 cash_flow_transfer = "Przelew między portfelami"
+cash_flow_twice = "  {kind}: {amount:+.8g} {asset} to drugi wpis w historii konta tego samego ruchu (Kraken księguje przelew na i z portfela derywatów dwa razy) - liczony raz, punkt odniesienia wyniku {start:,.2f} EUR"
 ledger_failed = "  UWAGA: nie udało się odczytać wpłat/wypłat ({err}) - nadaj kluczowi API uprawnienie \"Query Ledger Entries\", inaczej wpłata wygląda jak zysk"
 entry_source_history = "historia transakcji"
 entry_source_manual = "ręcznie"
