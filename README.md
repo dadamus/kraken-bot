@@ -211,12 +211,14 @@ environment. Schedule `bot.py` daily and `bot.py --ha` every 15 minutes with cro
 | `max_exposure_pct` | 60 | Maximum % of equity in crypto in total |
 | `max_exposure_per_pair_pct` | 30 | Maximum % of equity in one pair |
 | `stop_loss_pct` | 8 | Sell the whole position at −8% from the entry price; also the maximum distance of the model's stop. With volatility-based stops set it wider, e.g. 20 |
-| `min_stop_atr` | 1 | Minimum distance of a new stop below the price, in daily ATRs (14 days) |
+| `min_stop_atr` | 1 | Minimum distance of a stop below the price, in daily ATRs (14 days); also caps a stop the model raises |
+| `stop_buffer_atr` | 0.25 | Move the model's stop this many daily ATRs below its level, and under a round number it sits just above (`0` = off) |
 | `risk_per_trade_pct` | 0 (off) | Size a buy so that a fall to its stop loses at most this % of equity, fees included: a wider stop means a smaller buy |
 | `take_profit_pct` | 15 | Sell the whole position at +15% from the entry price (`0` disables it) |
 | `max_drawdown_pct` / `halt_days` | 20 / 7 | Equity down 20% from the start → no new buys for a week (stops keep working) |
 | `intraday_stops` | `true` | Check stops on every refresh, not only once a day |
 | `exchange_stops` | `true` | Live mode: keep the stop as a stop-loss order on Kraken (needs Cancel & Close Orders) |
+| `stop_trigger` | `index` | Price that fires the stop order on Kraken: `index` (Kraken's index price from several exchanges) or `last` (Kraken's last trade) |
 | `trailing_stop_atr` | 2 | Trailing stop: keep the stop this many daily ATRs below the highest price since the purchase (only raises it; `0` = off) |
 | `breakeven_r` | 1 | Break-even: once the highest price since the purchase is this many times the initial risk above the entry price, move the stop to the entry price plus the sale's fee (`0` = off) |
 
@@ -236,9 +238,17 @@ Exposure limits only restrict **new** buys; an existing position above a limit i
 **Stops.** With every buy the model gives `stop_price`, the price at which its thesis no longer holds.
 Code keeps it at least `min_stop_atr` daily ATRs below the price (default 1, so ordinary daily noise does
 not shake the position out) and no further than `stop_loss_pct`; without a level it uses 2 ATR. With an
-open position the model may only raise the stop, never lower it. Coins without a stop (e.g. bought outside
-the bot) get the first one the model gives. The fixed `stop_loss_pct` stop from the entry price stays
-active as a backstop.
+open position the model may only raise the stop, never lower it, and a raised stop also keeps
+`min_stop_atr` from the price (to leave at once the model says "sell"). Coins without a stop (e.g. bought
+outside the bot) get the first one the model gives. The fixed `stop_loss_pct` stop from the entry price
+stays active as a backstop.
+
+**Buffer off visible levels.** The model puts its stop just under a level it can see - a low, a support -
+and so do many other traders, so a short wick through that level fills them all. On 2026-12-15 the BTC stop
+at 40 750 sold 60 EUR above the day's low of 40 690, and the price was 5 % higher six hours later. Code
+moves the model's level `stop_buffer_atr` daily ATRs lower (default 0.25), and when it then sits within
+0.1 ATR above a round number (1 000 for BTC around 40 000, 100 for ETH around 2 000, 1 for SOL) it goes
+0.1 ATR under that number. The model does not see the buffer. Trailing and break-even stops are not moved.
 
 **Volatility-based stops and risk-based size** (off by default). A fixed percentage stop means a different
 thing in a calm and in a wild market: 8 % was 1.2-1.6 daily ATRs in late November 2026 and about 1 ATR in
@@ -256,7 +266,9 @@ in validation mode). It covers the whole position at the higher of the model's s
 is down. The bot moves the order when the stop or the position changes, cancels it before selling by
 itself, and logs a fill as a `stop` row ("STOP on the exchange"). Only orders it placed itself (marked
 with its own `userref`) are touched. It needs the **Cancel & Close Orders** permission on the API key.
-Take-profit stays with the bot.
+Take-profit stays with the bot. The order fires on Kraken's index price (`stop_trigger`, an average
+of several exchanges), so a wick in Kraken's own book alone does not sell; Kraken uses the last price
+while its index feeds are down. An order on the other trigger (e.g. placed before 2.15.0) is replaced once.
 
 Besides that the container compares the public price with the levels every `stop_check_seconds` (15 s by
 default) and sells with a market order as soon as one is breached; with that check off they are only

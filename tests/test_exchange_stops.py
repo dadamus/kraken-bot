@@ -32,6 +32,8 @@ def book(monkeypatch):
             tx = f"T{k['n']}"
             k["open"][tx] = {"descr": {"pair": "XBTEUR", "type": data["type"], "ordertype": data["ordertype"],
                                        "price": data["price"]}, "vol": data["volume"], "userref": data["userref"]}
+            if data.get("trigger", "last") != "last":  # Kraken lists the trigger only when it is not "last"
+                k["open"][tx]["trigger"] = data["trigger"]
             return {"txid": [tx]}
         if name == "CancelOrder":
             k["closed"][data["txid"]] = {"status": "canceled", "vol_exec": "0", **k["open"].pop(data["txid"])}
@@ -57,7 +59,7 @@ def test_places_a_stop_order_for_the_position(live_cfg, book):
     assert exchange_stops.sync(live_cfg, state, {"XBTEUR": INFO}, PRICES) == []
     add = next(d for n, d in book["calls"] if n == "AddOrder")
     assert add == {"pair": "XXBTZEUR", "type": "sell", "ordertype": "stop-loss", "price": "67900.0",
-                   "volume": "0.00322323", "userref": exchange_stops.USERREF}
+                   "volume": "0.00322323", "trigger": "index", "userref": exchange_stops.USERREF}
     assert state["positions"]["XBTEUR"]["exchange_stop"] == {"txid": "T1", "level": 67900.0, "volume": 0.00322323}
 
     book["calls"].clear()  # nothing changed: the order stays
@@ -195,3 +197,26 @@ def test_never_places_a_second_order_while_the_first_still_rests(live_cfg, book,
     monkeypatch.setattr(kraken, "kraken_private", hidden)
     exchange_stops.sync(live_cfg, state, {"XBTEUR": INFO}, PRICES)
     assert list(book["open"]) == ["T1"] and state["positions"]["XBTEUR"]["exchange_stop"]["txid"] == "T1"
+
+
+def test_stop_fires_on_the_index_price_unless_set_to_last(live_cfg, book):
+    exchange_stops.sync(live_cfg, position(), {"XBTEUR": INFO}, PRICES)
+    assert next(d for n, d in book["calls"] if n == "AddOrder")["trigger"] == "index"
+    book["calls"].clear()
+    live_cfg["risk"]["stop_trigger"] = "last"
+    exchange_stops.sync(live_cfg, position(), {"XBTEUR": INFO}, PRICES)
+    add = next(d for n, d in book["calls"] if n == "AddOrder")
+    assert add["trigger"] == "last" and "CancelOrder" in names(book)
+
+
+def test_order_on_the_last_price_from_before_is_replaced_once(live_cfg, book):
+    live_cfg["risk"]["stop_trigger"] = "last"
+    state = position()
+    exchange_stops.sync(live_cfg, state, {"XBTEUR": INFO}, PRICES)  # an order placed by the old version
+    assert "trigger" not in book["open"]["T1"]
+    del live_cfg["risk"]["stop_trigger"]  # the update: index by default
+    exchange_stops.sync(live_cfg, state, {"XBTEUR": INFO}, PRICES)
+    assert list(book["open"]) == ["T2"] and book["open"]["T2"]["trigger"] == "index"
+    book["calls"].clear()
+    exchange_stops.sync(live_cfg, state, {"XBTEUR": INFO}, PRICES)
+    assert names(book) == ["OpenOrders"]

@@ -20,6 +20,7 @@ PRICES = {"XBTEUR": 100.0, "ETHEUR": 100.0, "SOLEUR": 100.0}
     (None, None, 92.0),
 ])
 def test_stop_level(cfg, model_stop, atr, expected):
+    cfg["risk"]["stop_buffer_atr"] = 0  # the limits alone; the buffer has its own tests below
     assert risk.stop_level(cfg, 100.0, atr, model_stop) == pytest.approx(expected)
 
 
@@ -31,12 +32,46 @@ def test_stop_level(cfg, model_stop, atr, expected):
     (95.0, 15.0, 80.0),   # 1.5 ATR = 22.5 % - stop_loss_pct wins
 ])
 def test_stop_level_with_min_stop_atr(cfg, model_stop, atr, expected):
-    cfg["risk"].update(min_stop_atr=1.5, stop_loss_pct=20)
+    cfg["risk"].update(min_stop_atr=1.5, stop_loss_pct=20, stop_buffer_atr=0)
     assert risk.stop_level(cfg, 100.0, atr, model_stop) == pytest.approx(expected)
+
+
+# ---------------------------------------------------------------- buffer off visible levels
+def test_btc_stop_of_2026_12_07_would_have_survived_the_wick(cfg):
+    """The real case: buy at 44 263, the model's stop 40 750, ATR 3 439, the low on 12-15 was 40 690."""
+    cfg["risk"].update(min_stop_atr=1.5, stop_loss_pct=20)
+    stop = risk.stop_level(cfg, 44263.0, 3439.0, 40750.0)
+    assert stop < 40690.0
+    assert stop == pytest.approx(44263.0 - 1.5 * 3439.0)  # here the min_stop_atr distance is the wider one
+    cfg["risk"]["min_stop_atr"] = 1.0
+    assert risk.stop_level(cfg, 44263.0, 3439.0, 40750.0) == pytest.approx(40750.0 - 0.25 * 3439.0)  # 39 890
+
+
+@pytest.mark.parametrize("level, price, atr, expected", [
+    (40750.0, 44000.0, 3400.0, 39900.0),   # 0.25 ATR lower, far enough from 39 000
+    (40500.0, 44000.0, 3400.0, 39650.0),   # 0.25 ATR lower lands 650 above 39 000: kept
+    (40600.0, 44000.0, 2000.0, 39800.0),   # lands 100 above the round 40 000: under it, by 0.1 ATR
+    (2010.0, 2150.0, 80.0, 1990.0),        # ETH: 1 990 is 90 above 1 900, step 100 - kept
+    (2025.0, 2150.0, 80.0, 1992.0),        # ETH: 2 005 is 5 above 2 000 - under it
+    (95.0, 100.0, None, 95.0),             # without ATR the level is kept
+])
+def test_buffer_moves_the_stop_off_the_level(cfg, level, price, atr, expected):
+    assert risk.buffered(cfg, level, price, atr) == pytest.approx(expected)
+
+
+def test_buffer_can_be_switched_off(cfg):
+    cfg["risk"]["stop_buffer_atr"] = 0
+    assert risk.buffered(cfg, 40750.0, 44000.0, 3400.0) == 40750.0
+
+
+@pytest.mark.parametrize("price, step", [(41237.0, 1000), (2049.0, 100), (83.3, 1), (0.52, 0.01)])
+def test_round_step(price, step):
+    assert risk.round_step(price) == pytest.approx(step)
 
 
 # ---------------------------------------------------------------- tighten_stop
 def test_position_without_stop_gets_first_stop(cfg):
+    cfg["risk"]["stop_buffer_atr"] = 0
     pos = {"coin": 1.0, "stop_price": None}
     assert risk.tighten_stop(cfg, pos, signal(stop=95.0), 100.0, atr=2.0) == 95.0
     assert pos["stop_price"] == 95.0
@@ -53,6 +88,27 @@ def test_stop_can_only_go_up(cfg):
     assert pos["stop_price"] == 95.0
     assert risk.tighten_stop(cfg, pos, signal(stop=97.0), 100.0) == 97.0
     assert pos["stop_price"] == 97.0
+
+
+def test_raised_stop_keeps_min_stop_atr_from_the_price(cfg):
+    """On 2026-12-15 the model wrote that the stop was "just under the price": a raised stop may not do that."""
+    cfg["risk"].update(min_stop_atr=1.5, stop_buffer_atr=0)
+    pos = {"coin": 1.0, "stop_price": 90.0}
+    assert risk.tighten_stop(cfg, pos, signal(stop=98.0), 100.0, atr=2.0) == 97.0  # capped at 1.5 ATR
+    assert risk.tighten_stop(cfg, pos, signal(stop=99.0), 100.0, atr=2.0) is None  # capped again: no change
+    assert pos["stop_price"] == 97.0
+
+
+def test_raised_stop_gets_the_buffer(cfg):
+    pos = {"coin": 1.0, "stop_price": 80.0}
+    assert risk.tighten_stop(cfg, pos, signal(stop=95.0), 100.0, atr=2.0) == pytest.approx(94.5)
+
+
+def test_raise_never_lowers_through_the_cap(cfg):
+    cfg["risk"].update(min_stop_atr=1.5)
+    pos = {"coin": 1.0, "stop_price": 97.5}  # e.g. a break-even stop, tighter than the cap
+    assert risk.tighten_stop(cfg, pos, signal(stop=99.0), 100.0, atr=2.0) is None
+    assert pos["stop_price"] == 97.5
 
 
 @pytest.mark.parametrize("pos, stop", [

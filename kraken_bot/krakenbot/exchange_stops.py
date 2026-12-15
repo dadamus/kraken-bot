@@ -66,18 +66,27 @@ def cancel_for_sale(cfg, live, pos):
         pos["exchange_stop"] = None
 
 
-def place(info, level, volume):
+def trigger(cfg):
+    """The price that fires the order: "index" (default) is Kraken's index price from several exchanges, so
+    a wick in Kraken's own book alone does not sell; "last" is Kraken's last trade. Kraken itself falls back
+    to the last price while its index feeds are down."""
+    return "last" if cfg["risk"].get("stop_trigger", "index") == "last" else "index"
+
+
+def place(cfg, info, level, volume):
     dec = info.get("pair_decimals", 8)
     res = kraken.kraken_private("/0/private/AddOrder", {
         "pair": info["key"], "type": "sell", "ordertype": "stop-loss", "price": f"{level:.{dec}f}",
-        "volume": f"{volume:.{info['lot_decimals']}f}", "userref": USERREF})
+        "volume": f"{volume:.{info['lot_decimals']}f}", "trigger": trigger(cfg), "userref": USERREF})
     return res["txid"][0]
 
 
-def matches(order, level, volume, info):
+def matches(cfg, order, level, volume, info):
+    """An order on Kraken that is already what we want (an order with another trigger is replaced)."""
     tick = 10 ** -info.get("pair_decimals", 8)
     lot = 10 ** -info["lot_decimals"]
     return (order["descr"].get("ordertype") == "stop-loss" and order["descr"].get("type") == "sell"
+            and (order.get("trigger") or "last") == trigger(cfg)
             and abs(float(order["descr"]["price"]) - level) < tick / 2 and abs(float(order["vol"]) - volume) < lot / 2)
 
 
@@ -116,14 +125,14 @@ def sync(cfg, state, info, prices, live=True):
             want = wanted_order(cfg, pos, i, prices[pair])
             keep = None
             for txid, o in mine:
-                if keep is None and want and matches(o, *want, i):
+                if keep is None and want and matches(cfg, o, *want, i):
                     keep = txid
                 elif cancel(txid):
                     print(t("exchange_stop_cancelled", pair=pair, price=o["descr"].get("price")))
             if keep:
                 pos["exchange_stop"] = {"txid": keep, "level": want[0], "volume": want[1]}
             elif want:
-                txid = place(i, *want)
+                txid = place(cfg, i, *want)
                 pos["exchange_stop"] = {"txid": txid, "level": want[0], "volume": want[1]}
                 print(t("exchange_stop_placed", pair=pair, level=want[0], volume=want[1]))
             else:

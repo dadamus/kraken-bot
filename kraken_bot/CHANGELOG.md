@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.15.0
+- **A stop the model raises keeps `min_stop_atr` from the price.** Only a new stop had that distance; a
+  raised one went wherever the model put it. On 2026-12-15 the model itself noted the BTC stop was "just
+  under the price". A raised stop is now capped at `min_stop_atr` daily ATRs below the price (to leave at
+  once the model has "sell"); a stop already tighter (e.g. break-even) stays.
+- **Buffer off visible levels** (`stop_buffer_atr`, default 0.25, `0` = off). The model sets its stop just
+  under a level it can see, where many other stops sit: the BTC stop at 40 750 (bought 2026-12-07 at
+  44 625, 1.1 ATR) sold on 2026-12-15 at 07:51, 60 EUR above the day's low of 40 690, and BTC was at
+  42 960 six hours later. The model's level now goes 0.25 ATR lower, and under a round number it sits
+  within 0.1 ATR above. With today's settings (`min_stop_atr` 1.5) that stop would have been about 39 100 (1.5 ATR below the
+  decision price of 44 263).
+  Applies to new and raised stops, not to trailing or break-even ones. A wider stop means a smaller buy
+  when `risk_per_trade_pct` is on.
+- **The stop order on Kraken fires on the index price** (`stop_trigger`, default `index`, or `last`). A
+  wick in Kraken's own book alone no longer sells; Kraken falls back to the last price while its index
+  feeds are down. A resting order on the last price is replaced once after the update.
+
 ## 2.14.1
 - **A transfer to the derivatives wallet is counted once.** Kraken books such a transfer as two ledger
   entries: on 2026-12-11 one 50 EUR transfer to the derivatives wallet showed up as two "transfer /
