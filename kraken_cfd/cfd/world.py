@@ -77,7 +77,7 @@ def _local(tag):
 def parse_feed(content, url=""):
     """[(published, title, source)] from an RSS or Atom document."""
     root = ET.fromstring(content)
-    default = re.sub(r"^www\.", "", url.split("/")[2]) if url.count("/") >= 2 else ""
+    default = re.sub(r"^(www|feeds)\.", "", url.split("/")[2]) if url.count("/") >= 2 else ""
     out = []
     for el in root.iter():
         if _local(el.tag) not in ("item", "entry"):
