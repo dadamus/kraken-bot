@@ -16,7 +16,7 @@ def sig(action="hold", confidence=0.8, stop=None, tp=None, p_up=0.5):
 
 def fake_markets(prices):
     """A cycle.load_markets stand-in: an ATR of 3 % of the price, no candles."""
-    def load(pairs, offline_mode, crypto=None, cfg=None):
+    def load(pairs, offline_mode, crypto=None, cfg=None, now=None):
         markets = {p: {"atr14": prices[p] * 0.03, "price_now": prices[p]} for p in pairs}
         candles = {p: [] for p in pairs}
         return markets, dict(prices), candles

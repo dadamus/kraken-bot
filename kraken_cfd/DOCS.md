@@ -23,8 +23,11 @@ It reads only public market data (the same sources the Kraken bot uses).
 ## How it works
 
 **Daily cycle** (`run_time`): the same data the Kraken bot's model gets (daily, weekly and hourly candles
-with indicators, news, funding and open interest, Fear & Greed, dominance, implied volatility, US markets,
-the macro calendar, the Coinbase premium), plus the simulated account and the trading costs. The model
+with indicators, funding and open interest, Fear & Greed, dominance, implied volatility, US markets, the
+Coinbase premium), plus the simulated account and the trading costs. On top of that (`cfd/world.py`): the
+current date and time, how old each pair's candles are (a stale pair gets no new position), dated headlines
+per topic (crypto, gold and macro, oil, world), the week's US, euro-area and oil calendar, world markets
+(Brent, gold, copper, Europe's and Asia's indices, real yields) and the list of sources that failed. The model
 answers per pair: `long`, `short`, `flat` (close / stay out) or `hold`, with a confidence, `p_up_3d`, a stop
 and a take-profit. Code decides:
 

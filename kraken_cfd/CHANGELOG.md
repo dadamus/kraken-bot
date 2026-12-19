@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+- **The model knows when it is and how old every piece of data is.** The payload starts with `now` (UTC,
+  local time, weekday). Every pair gets `data_freshness`: the start of its last closed daily and hourly
+  candle and how long ago the last hourly one closed. A pair whose price stopped updating (no hourly candle
+  for over 3 hours, or no daily candle for over 50) is `stale`, and the rules open no new position on it;
+  closing still works.
+- **News for every market, dated.** Headlines per topic: `crypto` (CoinDesk, Cointelegraph, Decrypt),
+  `gold_and_macro` (Google News on gold, the Fed, inflation and yields; FXStreet), `oil` (Google News on
+  crude, OPEC, Brent and inventories; OilPrice) and `world` (BBC World and Business, CNBC). Each headline has
+  its source, `published_utc` and `age_hours`, newest first, at most 12 per topic, from the last 24 hours;
+  a headline without a date is dropped. A `news_feeds` list in an older config.json replaces only the crypto
+  feeds; `{"topic": [urls]}` replaces the topics it names.
+- **The wider calendar.** `macro_calendar` now has the euro area's high-impact releases (ECB) and the oil
+  events (the weekly US inventory reports, OPEC) next to the US ones, with `actual` once released when the
+  feed has it, and says that it covers the current week only. The event stops still react to US
+  high-impact releases only.
+- **World markets.** `world_markets`: Brent, WTI, gold, silver and copper futures, EUR/USD, Euro Stoxx 50,
+  DAX, Nikkei 225 and Hang Seng (Yahoo, dated), the US 2-year yield, the 10-year real yield (TIPS) and the
+  10-year breakeven inflation (FRED).
+- **Missing data is named.** `data_missing` lists every source that failed in this cycle (and every news
+  topic without headlines); the prompt tells the model to lower its confidence instead of guessing.
+
 ## 0.6.1
 - Shadow mode: a derivatives wallet with less free margin than an order needs (empty before it is funded) is
   a note on the shadow order, no longer "not OK". The paper account sizes from its own virtual equity, live

@@ -40,5 +40,5 @@ def cstate(ccfg):
 @pytest.fixture
 def no_data(monkeypatch):
     """No news and a fixed market context for daily_cycle."""
-    monkeypatch.setattr(cycle.market, "fetch_news", lambda feeds: ["headline"])
+    monkeypatch.setattr(cycle.world, "news", lambda cfg: {"world": [{"title": "headline"}]})
     monkeypatch.setattr(cycle, "load_context", lambda pairs, state, closed: {"fear_greed": {"today": 50}})

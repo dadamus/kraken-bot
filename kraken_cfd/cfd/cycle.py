@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 
 from krakenbot import alerts, costs, i18n as kb_i18n, indicators, macro, market, offline
 
-from . import account, guard, ha, journal, live, model, report, risk, settings, shadow, sources, texts
+from . import account, guard, ha, journal, live, model, report, risk, settings, shadow, sources, texts, world
 
 FMT = "%Y-%m-%d %H:%M"
 
@@ -132,10 +132,12 @@ def refresh(cfg, state, now=None, broker=None, mode=None):
     ha.publish(cfg, state, prices, [{"kind": "close", **tr} for tr in trades])
 
 
-def load_markets(pairs, offline_mode, crypto=None, cfg=None):
+def load_markets(pairs, offline_mode, crypto=None, cfg=None, now=None):
     """Candles, prices and indicators per pair. `crypto`: the crypto pairs (vs_btc only makes sense for them).
-    With `cfg` the spike wicks of thin Kraken books are cut first (account.clean_candles)."""
+    With `cfg` the spike wicks of thin Kraken books are cut first (account.clean_candles). Each pair gets
+    data_freshness (world.freshness) unless offline: how old its candles are, and whether they are stale."""
     markets, prices, closed_all = {}, {}, {}
+    now = now or datetime.now()
     for i, pair in enumerate(pairs):
         if offline_mode:
             closed, price = offline.fake_market(60000.0 / (i * 10 + 1))
@@ -149,6 +151,9 @@ def load_markets(pairs, offline_mode, crypto=None, cfg=None):
             hours = account.clean_candles(cfg, pair, hours) if hours else hours
             if hours:
                 m["last_24_hours"] = indicators.hourly(hours, price)
+            m["data_freshness"] = fresh = world.freshness(closed, hours, now)
+            if fresh["stale"]:
+                print(f"  {pair}: STALE DATA {fresh}")
         print(f"  {pair}: {price:g}, 1d {m['change_1d_pct']}%, 7d {m['change_7d_pct']}%,"
               f" vs SMA200 {m['pct_vs_sma200']}%, ATR {m['atr14_pct']}%")
     crypto = pairs if crypto is None else crypto
@@ -158,14 +163,16 @@ def load_markets(pairs, offline_mode, crypto=None, cfg=None):
 
 
 def load_context(pairs, state, closed_all):
-    """The same public market-wide sources the Kraken bot uses; a failing one is just left out. `pairs`: the
+    """The public market-wide sources of the Kraken bot plus world.markets and the wider world.calendar; a
+    failing one is None (the cycle lists it in data_missing). `pairs`: the
     crypto pairs (perpetual funding and options volatility exist only for them)."""
     return {"derivatives": market.optional("futures", market.fetch_derivatives, pairs, state),
             "fear_greed": market.optional("fear&greed", market.fetch_fear_greed),
             "market_overview": market.optional("coingecko", market.fetch_market_overview, state),
             "implied_vol": market.optional("deribit", market.fetch_implied_vol, pairs, closed_all),
             "us_markets": market.optional("US markets", macro.fetch_us_markets),
-            "macro_calendar": market.optional("calendar", macro.fetch_macro_calendar, state),
+            "world_markets": market.optional("world markets", world.markets),
+            "macro_calendar": market.optional("calendar", world.calendar, state),
             "coinbase_premium": market.optional("coinbase", macro.fetch_coinbase_premium)}
 
 
@@ -250,6 +257,11 @@ def execute(cfg, state, prices, markets, signals, halt, now, broker=None):
              if account.market_open(cfg, pair, now)
              else [{"do": "none", "why": f"model: {signals[pair]['action']}, market closed (weekend)"}]
              for pair in pairs}
+    for pair in pairs:  # a price that stopped updating is no basis for a new position; closing still works
+        if (markets[pair].get("data_freshness") or {}).get("stale"):
+            for step in plans[pair]:
+                if step["do"] == "open":
+                    step.update({"do": "none", "why": step.get("why", "") + " -> not opened: stale market data"})
     for pair, pos in state["positions"].items():  # the model's tighter stop (risk.tighten) on the exchange too
         if pos["stop"] != stops.get(pair):
             broker.move_stop(cfg, state, pair, now, prices)
@@ -318,7 +330,7 @@ def daily_cycle(cfg, state, offline_mode=False, now=None, ask=None, broker=None,
     pairs = cfg["pairs"]
     print(f"=== {label(broker, mode)} {now:%Y-%m-%d %H:%M}: {', '.join(pairs)}{' (OFFLINE)' if offline_mode else ''} ===")
     crypto = [pair for pair in pairs if account.is_crypto(cfg, pair)]
-    markets, prices, closed_all = load_markets(pairs, offline_mode, crypto, cfg)
+    markets, prices, closed_all = load_markets(pairs, offline_mode, crypto, cfg, now)
     if "EURUSD" not in prices and any(account.instrument(cfg, p)["quote"] == "USD" for p in pairs):
         # to value USD-quoted pairs (oil) in EUR; offline a fixed rate (no network)
         prices["EURUSD"] = 1.1 if offline_mode else market.fetch_price("EURUSD")
@@ -333,12 +345,16 @@ def daily_cycle(cfg, state, offline_mode=False, now=None, ask=None, broker=None,
         shadow.record(cfg, state, before, trades, prices, now)
         shadow.sample(cfg, state, now)
         shadow.check_account(cfg, state, prices, now, force=True)
-    news = [] if offline_mode else market.fetch_news(cfg["news_feeds"])
+    news = {} if offline_mode else (market.optional("news", world.news, cfg) or {})
     context = {} if offline_mode else load_context(crypto, state, closed_all)
+    missing = [] if offline_mode else sorted(
+        [k for k, v in context.items() if v is None]
+        + [f"news:{topic}" for topic in world.feeds_of(cfg) if not news.get(topic)]
+        + [f"{pair}: last_24_hours" for pair in pairs if "last_24_hours" not in markets[pair]])
     calls_log, trades_log = journal.read_calls(), journal.read_trades()
     recent_calls, recent_trades = recent(calls_log, trades_log, prices, now)
-    payload = {"markets": markets, "account": account_view(cfg, state, prices, now),
-               "trading_terms": trading_terms(cfg, now, state), "news_last_24h": news,
+    payload = {"now": world.clock(now), "markets": markets, "account": account_view(cfg, state, prices, now),
+               "trading_terms": trading_terms(cfg, now, state), "news_last_24h": news, "data_missing": missing,
                "own_recent_calls": recent_calls, "own_recent_trades": recent_trades,
                "own_track_record": (state.get("evaluation") or {}).get("calls"), **context}
 

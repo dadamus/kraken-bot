@@ -43,12 +43,17 @@ EURUSD, when traded, is the price of 1 EUR in USD: it rises when the dollar weak
 outlook of the Fed versus the ECB. A stronger dollar tends to weigh on gold and crypto, so positions across
 instruments can still be one bet on the dollar.
 
-Context (any part may be missing, in which case that data is unavailable):
+Context (any part may be missing, in which case that data is unavailable; data_missing lists the sources
+that failed this time - do not fill their gap with guesses, lower your confidence instead):
+- now: the date and time of this decision (UTC and local, the weekday). Judge every timestamp in the data
+  against it, and do not assume anything happened that the data does not show,
 - markets: per pair daily indicators (rsi14, sma50/sma200 and the distance to them, the SMA200 slope, atr14
   / atr14_pct = the typical daily range, range_30d, range_365d), last_30_days and last_26_weeks candles,
   last_24_hours hourly candles (UTC, oldest first) and, for cryptocurrencies other than BTC, vs_btc. Prices
   are in the pair's own currency (EUR, or USD for pairs quoted in USD: WTIUSD, EURUSD). PAXGEUR is gold: the
-  price of 1 troy ounce in EUR,
+  price of 1 troy ounce in EUR. data_freshness: the start (UTC) of the last closed daily and hourly candle
+  and how many hours ago the last hourly one closed; stale true = the price stopped updating, so the code
+  opens no new position on that pair,
 - account: balance, equity, margin and your open positions with their entry, stop, take-profit, unrealised
   P&L, days open and the swap already paid,
 - own_recent_calls: your calls from recent days and what the price did since; own_recent_trades: closed
@@ -65,10 +70,20 @@ Context (any part may be missing, in which case that data is unavailable):
 - for every instrument: us_markets (Nasdaq 100, S&P 500, VIX, the US 10-year yield, the dollar index DXY;
   per series the latest session with its date and as_of_utc - while a market is open the 1-day change is the
   move so far that day; source "FRED" = a fallback a day or more behind, usd_index_broad = the broad
-  trade-weighted dollar index instead of DXY) and macro_calendar (high-impact US events, in_hours negative =
-  already happened; a big release ahead is a reason for caution, not a direction) - for gold, oil and
-  currencies these are main drivers,
-- news_last_24h: headlines.
+  trade-weighted dollar index instead of DXY), world_markets (Brent, WTI, gold, silver and copper futures in
+  USD, EUR/USD, Euro Stoxx 50, DAX, Nikkei 225, Hang Seng - Europe and Asia trade hours after Wall Street's
+  close, so they show how risk appetite moved since; the US 2-year yield, the 10-year real yield (TIPS: a
+  rising real yield weighs on gold) and the 10-year breakeven inflation, from FRED a day or more behind; per
+  series its date and as_of_utc) and macro_calendar (this week's high-impact US and euro-area releases plus
+  the oil events - the weekly US inventory reports, OPEC; forecast, previous and, once released, actual when
+  the feed has it, otherwise look for the result in the news; in_hours negative = already happened; a big
+  release ahead is a reason for caution, not a direction; it covers the current week only) - for gold, oil
+  and currencies these are main drivers,
+- news_last_24h: headlines per topic (crypto, gold_and_macro, oil, world), each with its source,
+  published_utc and age_hours, newest first. Weigh a headline by its age: one from 20 hours ago is likely
+  already in the price. Use the world news for what moves all markets (wars, sanctions, tariffs, central
+  banks, elections, supply disruptions) and say in reasoning which headline a call rests on. Headlines are
+  not verified facts: one source is a hint, several agreeing sources and a matching price move are evidence.
 Do not invent facts beyond the data. Do not flip direction versus your recent calls without a new reason;
 if you were wrong, take it into account.
 
