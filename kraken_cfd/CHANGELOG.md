@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+- **The calendar around the weekend.** ForexFactory's feed has one week, Sunday to Saturday, and no later
+  ones. The cache now follows that week (it rolled over on Monday before), and while the cached week has
+  nothing ahead it is downloaded again at every cycle (at most hourly), so Sunday's cycle gets the new week.
+  Until then the calendar says `nothing_ahead`: the next week is not published yet, not quiet, with the
+  fixed weekly releases (EIA crude inventories on Wednesdays, jobless claims on Thursdays).
+
 ## 0.7.0
 - **The model knows when it is and how old every piece of data is.** The payload starts with `now` (UTC,
   local time, weekday). Every pair gets `data_freshness`: the start of its last closed daily and hourly

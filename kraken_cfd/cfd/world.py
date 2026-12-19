@@ -163,13 +163,27 @@ def calendar_rows(events, now, past_hours=24):
     return sorted(out, key=lambda x: x["time_utc"])
 
 
+def feed_week(now):
+    """ForexFactory's weeks start on Sunday: the feed rolls over to the next week then, not on Monday."""
+    return (now - timedelta(days=(now.weekday() + 1) % 7)).strftime("%Y-%m-%d")
+
+
+# releases on a fixed weekly schedule, listed while the feed has nothing ahead (around the weekend)
+RECURRING = [{"event": "US crude oil inventories (EIA weekly petroleum status report)", "country": "USD",
+              "when": "Wednesdays 10:30 New York time (a day later in a week with a US holiday)"},
+             {"event": "US initial jobless claims", "country": "USD", "when": "Thursdays 08:30 New York time"}]
+
+
 def calendar(state, refresh_hours=6, now=None, fetch=None):
-    """{"covers": ..., "fetched_utc": ..., "events": [...]} from the cached week, refreshed every refresh_hours."""
+    """{"covers", "fetched_utc", "events"[, "nothing_ahead"]} from the cached week. Refreshed every
+    refresh_hours, and at every cycle while the cached week has nothing ahead (the feed rolls over on Sunday)."""
     now = now or datetime.now(timezone.utc)
     cache = state.get("macro_calendar_cache") or {}
-    week = now.strftime("%G-W%V")
+    week = feed_week(now)
     stale_before = (now - timedelta(hours=refresh_hours)).strftime(FMT)
-    if cache.get("week") != week or cache.get("fetched", "") < stale_before or not cache.get("wide"):
+    ahead = cache.get("week") == week and any(r["in_hours"] > 0 for r in calendar_rows(cache.get("events") or [], now))
+    if (cache.get("week") != week or cache.get("fetched", "") < stale_before or not cache.get("wide")
+            or (not ahead and cache.get("fetched", "") < (now - timedelta(hours=1)).strftime(FMT))):
         try:
             events = (fetch or _calendar_json)()
             cache = {"week": week, "fetched": now.strftime(FMT), "wide": True,
@@ -178,9 +192,15 @@ def calendar(state, refresh_hours=6, now=None, fetch=None):
         except Exception:
             if cache.get("week") != week:  # last week's events are no use
                 raise
-    return {"covers": "the current week only (the feed has no later weeks): near a weekend the next week's "
-                      "releases are not listed yet",
-            "fetched_utc": cache["fetched"], "events": calendar_rows(cache["events"], now, past_hours=7 * 24)}
+    rows = calendar_rows(cache["events"], now, past_hours=7 * 24)
+    out = {"covers": "the current week (Sunday to Saturday); the next week's releases appear when the feed rolls "
+                     "over on Sunday", "fetched_utc": cache["fetched"], "events": rows}
+    if not any(r["in_hours"] > 0 for r in rows):
+        out["nothing_ahead"] = {
+            "note": "no release ahead is listed because the next week's calendar is not published yet - not "
+                    "because there is none: expect the usual high-impact releases next week",
+            "usual_weekly_schedule": RECURRING}
+    return out
 
 
 def _calendar_json():
