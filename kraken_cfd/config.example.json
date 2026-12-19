@@ -40,11 +40,6 @@
     "max_drawdown_pct": 25,
     "halt_days": 7
   },
-  "news_feeds": [
-    "https://www.coindesk.com/arc/outboundfeeds/rss/",
-    "https://cointelegraph.com/rss",
-    "https://decrypt.co/feed"
-  ],
   "home_assistant": {
     "enabled": true,
     "url": "http://homeassistant.local:8123",
