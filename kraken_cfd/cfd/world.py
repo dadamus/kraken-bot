@@ -4,7 +4,8 @@
   its publication time in UTC and its age in hours, newest first. A headline without a date, or older than
   `hours`, is dropped: the model must never read an old headline as today's news.
 - calendar(): the week's high-impact releases for the dollar and the euro plus the oil events (the weekly US
-  inventory reports, OPEC), with forecast, previous and - once released - actual. Kept in
+  inventory reports, OPEC) of the past 7 days and ahead, with forecast, previous and - once released - actual
+  when the feed carries it (ForexFactory's does not: the result is then in the news). Kept in
   state["macro_calendar_cache"] (risk.event_ahead reads the US high-impact ones from there) and downloaded
   at most every refresh_hours: the feed allows only a few requests per minutes.
 - markets(): what moves gold, oil and bitcoin besides the US indices macro.fetch_us_markets already gives:
@@ -42,10 +43,10 @@ FEEDS = {
     "crypto": ["https://www.coindesk.com/arc/outboundfeeds/rss/", "https://cointelegraph.com/rss",
                "https://decrypt.co/feed"],
     "gold_and_macro": [gnews("gold price OR Federal Reserve OR inflation OR Treasury yields when:1d"),
-                       "https://www.fxstreet.com/rss/news"],
+                       gnews("ECB OR eurozone economy OR dollar index when:1d")],
     "oil": [gnews("crude oil OR OPEC OR Brent OR oil inventories when:1d"), "https://oilprice.com/rss/main"],
-    "world": ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://feeds.bbci.co.uk/news/business/rss.xml",
-              "https://www.cnbc.com/id/100003114/device/rss/rss.html"],
+    "world": ["https://feeds.bbci.co.uk/news/world/rss.xml", gnews("global markets OR Wall Street OR stock market when:1d"),
+              gnews("sanctions OR tariffs OR war OR geopolitical markets when:1d")],
 }
 
 
@@ -179,7 +180,7 @@ def calendar(state, refresh_hours=6, now=None, fetch=None):
                 raise
     return {"covers": "the current week only (the feed has no later weeks): near a weekend the next week's "
                       "releases are not listed yet",
-            "fetched_utc": cache["fetched"], "events": calendar_rows(cache["events"], now)}
+            "fetched_utc": cache["fetched"], "events": calendar_rows(cache["events"], now, past_hours=7 * 24)}
 
 
 def _calendar_json():
