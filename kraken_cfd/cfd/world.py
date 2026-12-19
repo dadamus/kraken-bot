@@ -11,7 +11,7 @@
 - markets(): what moves gold, oil and bitcoin besides the US indices macro.fetch_us_markets already gives:
   Brent, gold and copper futures, EUR/USD, Europe's and Asia's stock indices (closed or trading at the
   morning cycle, hours fresher than Wall Street's close), the 2-year and the real 10-year yield and the
-  inflation breakeven. Per series its last value with its date and as_of_utc.
+  inflation breakeven (the US Treasury's daily curves). Per series its last value with its date and as_of_utc.
 - freshness(): how old each pair's price and candles are, so stale data is visible to the model and to the
   rules (cycle.execute opens nothing on a pair whose data is stale).
 
@@ -213,7 +213,55 @@ def _calendar_json():
 YAHOO = {"brent_usd": "BZ=F", "wti_futures_usd": "CL=F", "gold_futures_usd": "GC=F", "silver_futures_usd": "SI=F",
          "copper_futures_usd": "HG=F", "eurusd": "EURUSD=X", "euro_stoxx50": "^STOXX50E", "dax": "^GDAXI",
          "nikkei225": "^N225", "hang_seng": "^HSI"}
-FRED = {"us2y_yield_pct": "DGS2", "us10y_real_yield_pct": "DFII10", "us10y_breakeven_inflation_pct": "T10YIE"}
+# US Treasury's own daily yield curves (FRED's CSV refuses non-browser clients with 403)
+TREASURY = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv"
+
+
+def treasury(curve, now=None, fetch=None):
+    """{column: [(date, value)] oldest first} of a Treasury curve: this year, and last year in January (the
+    20-day change needs about a month of rows)."""
+    import csv
+    import io
+    now = now or datetime.now(timezone.utc)
+    years = [now.year - 1, now.year] if now.month == 1 else [now.year]
+    out = {}
+    for year in years:
+        text = (fetch or _treasury_csv)(curve, year)
+        for row in csv.DictReader(io.StringIO(text)):
+            try:
+                date = datetime.strptime(row.pop("Date"), "%m/%d/%Y").strftime("%Y-%m-%d")
+            except (KeyError, ValueError):
+                continue
+            for col, value in row.items():
+                try:
+                    out.setdefault(col, {})[date] = float(value)
+                except (TypeError, ValueError):
+                    continue
+    return {col: sorted(by_date.items()) for col, by_date in out.items()}
+
+
+def _treasury_csv(curve, year):
+    r = requests.get(f"{TREASURY}/{year}/all", params={"type": curve, "field_tdr_date_value": year, "page": "",
+                                                      "_format": "csv"}, headers=kb_config.UA, timeout=30)
+    r.raise_for_status()
+    return r.text
+
+
+def yields(now=None, fetch=None):
+    """The 2-year yield, the 10-year real yield and the 10-year breakeven inflation (nominal minus real), each
+    with its last daily close and the changes in points."""
+    nominal = treasury("daily_treasury_yield_curve", now, fetch)
+    real = treasury("daily_treasury_real_yield_curve", now, fetch)
+    real10 = dict(real.get("10 YR", []))
+    series = {"us2y_yield_pct": nominal.get("2 Yr", []), "us10y_real_yield_pct": real.get("10 YR", []),
+              "us10y_breakeven_inflation_pct": [(d, round(v - real10[d], 2)) for d, v in nominal.get("10 Yr", [])
+                                                if d in real10]}
+    out = {}
+    for name, rows in series.items():
+        summary = macro.series_summary(rows, level=True)
+        if summary:
+            out[name] = {**summary, "source": "US Treasury daily close"}
+    return out
 
 
 def markets():
@@ -222,11 +270,7 @@ def markets():
         summary = market.optional(f"Yahoo {symbol}", macro.yahoo_summary, symbol)
         if summary:
             out[name] = summary
-    for name, series in FRED.items():  # daily, published a day or more later
-        summary = market.optional(f"FRED {series}",
-                                  lambda s=series: macro.series_summary(macro.fetch_fred(s), level=True))
-        if summary:
-            out[name] = {**summary, "source": "FRED (a day or more behind)"}
+    out.update(market.optional("US Treasury yields", yields) or {})
     return out or None
 
 

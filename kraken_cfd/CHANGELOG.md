@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2
+- **Yields from the US Treasury instead of FRED.** FRED's CSV answers 403 to every non-browser client (also
+  from Home Assistant), so `world_markets` lost the 2-year yield, the 10-year real yield and the breakeven.
+  They now come from the Treasury's own daily yield curves (`home.treasury.gov`, the close of the last
+  trading day); the breakeven is the nominal minus the real 10-year yield.
+
 ## 0.7.1
 - **The calendar around the weekend.** ForexFactory's feed has one week, Sunday to Saturday, and no later
   ones. The cache now follows that week (it rolled over on Monday before), and while the cached week has

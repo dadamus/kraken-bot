@@ -73,7 +73,7 @@ that failed this time - do not fill their gap with guesses, lower your confidenc
   trade-weighted dollar index instead of DXY), world_markets (Brent, WTI, gold, silver and copper futures in
   USD, EUR/USD, Euro Stoxx 50, DAX, Nikkei 225, Hang Seng - Europe and Asia trade hours after Wall Street's
   close, so they show how risk appetite moved since; the US 2-year yield, the 10-year real yield (TIPS: a
-  rising real yield weighs on gold) and the 10-year breakeven inflation, from FRED a day or more behind; per
+  rising real yield weighs on gold) and the 10-year breakeven inflation, the US Treasury's daily close; per
   series its date and as_of_utc) and macro_calendar (this week's high-impact US and euro-area releases plus
   the oil events - the weekly US inventory reports, OPEC; forecast, previous and, once released, actual when
   the feed has it, otherwise look for the result in the news; in_hours negative = already happened; a big
