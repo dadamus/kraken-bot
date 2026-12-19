@@ -93,3 +93,22 @@ def test_stale_data_opens_nothing_but_still_closes(ccfg, cstate, monkeypatch, no
     cycle.daily_cycle(ccfg, cstate, now=NOW, ask=lambda c, p: (
         {"XBTEUR": sig("long", 0.9), "ETHEUR": sig("hold", 0.5), "SOLEUR": sig("long", 0.9)}, "s"))
     assert set(cstate["positions"]) == {"XBTEUR"}
+
+
+def test_a_week_with_nothing_ahead_says_so_and_refetches_every_hour():
+    saturday = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)
+    state, calls = {}, []
+
+    def fetch():
+        calls.append(1)
+        return EVENTS  # Sunday 13th to Saturday 19th: all past by Saturday
+    cal = world.calendar(state, now=saturday, fetch=fetch)
+    assert cal["events"] and "nothing_ahead" in cal
+    assert "EIA" in cal["nothing_ahead"]["usual_weekly_schedule"][0]["event"]
+    world.calendar(state, now=saturday + timedelta(minutes=30), fetch=fetch)
+    assert len(calls) == 1  # not more than hourly
+    sunday = datetime(2026, 12, 20, 7, 20, tzinfo=timezone.utc)
+    nxt = [{"title": "CPI m/m", "country": "USD", "impact": "High", "date": "2026-12-22T08:30:00-05:00"}]
+    cal = world.calendar(state, now=sunday, fetch=lambda: nxt)  # the feed rolled over: a new week
+    assert [e["event"] for e in cal["events"]] == ["CPI m/m"] and "nothing_ahead" not in cal
+    assert state["macro_calendar_cache"]["week"] == "2026-12-20"

@@ -77,8 +77,10 @@ that failed this time - do not fill their gap with guesses, lower your confidenc
   series its date and as_of_utc) and macro_calendar (this week's high-impact US and euro-area releases plus
   the oil events - the weekly US inventory reports, OPEC; forecast, previous and, once released, actual when
   the feed has it, otherwise look for the result in the news; in_hours negative = already happened; a big
-  release ahead is a reason for caution, not a direction; it covers the current week only) - for gold, oil
-  and currencies these are main drivers,
+  release ahead is a reason for caution, not a direction; it covers the current week, Sunday to Saturday:
+  with nothing_ahead the next week is simply not published yet, so do not read it as a quiet week - its
+  usual_weekly_schedule lists the fixed weekly releases) - for gold, oil and currencies these are main
+  drivers,
 - news_last_24h: headlines per topic (crypto, gold_and_macro, oil, world), each with its source,
   published_utc and age_hours, newest first. Weigh a headline by its age: one from 20 hours ago is likely
   already in the price. Use the world news for what moves all markets (wars, sanctions, tariffs, central
