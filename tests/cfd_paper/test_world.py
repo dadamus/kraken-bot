@@ -112,3 +112,21 @@ def test_a_week_with_nothing_ahead_says_so_and_refetches_every_hour():
     cal = world.calendar(state, now=sunday, fetch=lambda: nxt)  # the feed rolled over: a new week
     assert [e["event"] for e in cal["events"]] == ["CPI m/m"] and "nothing_ahead" not in cal
     assert state["macro_calendar_cache"]["week"] == "2026-12-20"
+
+
+NOMINAL = 'Date,"1 Mo","2 Yr","10 Yr"\n12/18/2026,4.31,4.81,4.98\n12/17/2026,4.31,4.81,4.99\n12/16/2026,4.3,4.70,N/A\n'
+REAL = 'Date,"5 YR","10 YR"\n12/18/2026,2.69,2.84\n12/17/2026,2.71,2.86\n'
+
+
+def test_treasury_yields_with_the_breakeven():
+    out = world.yields(now=UTC_NOW, fetch=lambda curve, year: NOMINAL if curve.endswith("_yield_curve")
+                       and "real" not in curve else REAL)
+    assert out["us2y_yield_pct"]["last"] == 4.81 and out["us2y_yield_pct"]["change_1d_points"] == 0.0
+    assert out["us2y_yield_pct"]["change_5d_points"] is None
+    assert out["us10y_real_yield_pct"] == {"last": 2.84, "date": "2026-12-18", "change_1d_points": -0.02,
+                                           "change_5d_points": None, "change_20d_points": None,
+                                           "source": "US Treasury daily close"}
+    assert out["us10y_breakeven_inflation_pct"]["last"] == 2.14
+    assert world.treasury("x", now=datetime(2027, 1, 5, tzinfo=timezone.utc),
+                          fetch=lambda c, y: NOMINAL if y == 2026 else 'Date,"2 Yr"\n01/04/2027,4.9\n')["2 Yr"][-1] \
+        == ("2027-01-04", 4.9)
