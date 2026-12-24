@@ -13,7 +13,7 @@ orders Kraken would need, checked and logged but never sent (shadow, cfd/shadow.
 import argparse
 from datetime import datetime, timedelta
 
-from krakenbot import alerts, costs, i18n as kb_i18n, indicators, macro, market, offline
+from krakenbot import alerts, costs, cycle_marker, i18n as kb_i18n, indicators, macro, market, offline
 
 from . import account, guard, ha, journal, live, model, report, risk, settings, shadow, sources, texts, world
 
@@ -373,6 +373,8 @@ def daily_cycle(cfg, state, offline_mode=False, now=None, ask=None, broker=None,
 
     halt = risk.check_halt(cfg, state, prices, now)
     before = shadow.snapshot(state)
+    if broker.live:  # from here on an interrupted cycle is not repeated
+        cycle_marker.orders_started()
     rows, closed, events = execute(cfg, state, prices, markets, signals, halt, now, broker)
     if shadowing:
         shadow.record(cfg, state, before, closed, prices, now)

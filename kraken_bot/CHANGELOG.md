@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.15.1
+- **A daily cycle cut off by a restart runs again.** `.last_run` was written before the cycle, so a
+  restart in the middle left the day marked as done without a decision. The day now counts as done only when
+  the cycle has ended; one cut off earlier starts again after the restart, at most 3 times a day.
+- **Not once real orders may have gone out.** A live cycle notes in `.last_run` that it is about to trade. Cut off
+  after that it is not repeated (it could open the same position twice); an alert asks to check Kraken instead.
+- A cycle that fails on its own (e.g. no Anthropic credit) still waits for the next day. Deleting `.last_run`
+  still runs today's cycle again.
+
 ## 2.15.0
 - **A stop the model raises keeps `min_stop_atr` from the price.** Only a new stop had that distance; a
   raised one went wherever the model put it. On 2026-12-15 the model itself noted the BTC stop was "just

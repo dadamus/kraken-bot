@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Container entry point (Home Assistant add-on or standalone Docker): runs the simulator on a schedule.
 
-- the daily cycle (cfd_bot.py) at run_time; after a restart past run_time it runs at once if today's has not,
+- the daily cycle (cfd_bot.py) at run_time; after a restart past run_time it runs at once if today's has not
+  finished - except when it was cut off while sending real orders (krakenbot/cycle_marker.py),
 - a refresh (cfd_bot.py --refresh: stops / take-profits replayed on minute candles, overnight swap, margin
   stop-out, Home Assistant) every refresh_minutes,
 - the dashboard page on port 8098 (ingress in Home Assistant),
@@ -34,7 +35,7 @@ SMOKE_DONE = DATA / ".smoke_test"
 os.environ["CFD_DATA_DIR"] = str(DATA)
 
 from cfd import panel, settings, texts  # noqa: E402  (after CFD_DATA_DIR is set)
-from krakenbot import alerts  # noqa: E402
+from krakenbot import alerts, cycle_marker  # noqa: E402
 
 
 def load_options():
@@ -85,6 +86,18 @@ def alert(message):
     alerts.send(cfg, texts.t("alert_title"), message)
 
 
+def daily(today):
+    """Today's cycle, and an alert when it failed or was given up after an interruption."""
+    outcome, code, err = cycle_marker.run_daily(LAST_RUN, today, run)
+    if outcome == "orders":
+        alert("the daily cycle was interrupted while sending orders and is not repeated today, so nothing is"
+              " bought twice - check the positions and their stops on Kraken")
+    elif outcome == "attempts":
+        alert(f"the daily cycle was interrupted {cycle_marker.MAX_ATTEMPTS} times today and is not tried again")
+    elif outcome == "ran" and code:
+        alert(f"the daily cycle failed (exit {code}): {err or '-'}")
+
+
 def smoke_test(opts):
     """The one-off live test, once per switch-on of the option (switching it off forgets the last run)."""
     if not opts.get("live_smoke_test"):
@@ -121,6 +134,7 @@ def main():
 
     refresh = int(opts.get("refresh_minutes") or 5)
     mode = os.environ["CFD_EXECUTION"]
+    os.environ[cycle_marker.ENV] = str(LAST_RUN)
     note = {"paper": "PAPER ONLY", "shadow": "paper + shadow orders on Kraken (none sent)",
             "live": "LIVE on Kraken Derivatives if config.json has \"mode\": \"live\""}.get(mode, mode)
     print(f"CFD: daily cycle at {opts['run_time']}, refresh every {refresh} min, {note}", flush=True)
@@ -129,12 +143,8 @@ def main():
     last_refresh = 0.0
     while True:
         today = datetime.now().strftime("%Y-%m-%d")
-        done = LAST_RUN.read_text().strip() if LAST_RUN.exists() else ""
-        if datetime.now().strftime("%H:%M") >= opts["run_time"] and done != today:
-            LAST_RUN.write_text(today)  # before the run: a failing cycle is not retried every minute
-            code, err = run()
-            if code:
-                alert(f"the daily cycle failed (exit {code}): {err or '-'}")
+        if datetime.now().strftime("%H:%M") >= opts["run_time"] and not cycle_marker.done(LAST_RUN, today):
+            daily(today)
             last_refresh = time.monotonic()
         elif time.monotonic() - last_refresh >= refresh * 60 or not last_refresh:
             code, err = run("--refresh")
