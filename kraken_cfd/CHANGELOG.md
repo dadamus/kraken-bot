@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.3
+- **A daily cycle cut off by a restart runs again.** `.last_run` was written before the cycle, so a
+  restart in the middle left the day marked as done without a decision. The day now counts as done only when
+  the cycle has ended; one cut off earlier starts again after the restart, at most 3 times a day.
+- **Not once real orders may have gone out.** A live cycle notes in `.last_run` that it is about to trade. Cut off
+  after that it is not repeated (it could open the same position twice); an alert asks to check Kraken instead.
+- A cycle that fails on its own (e.g. no Anthropic credit) still waits for the next day. Deleting `.last_run`
+  still runs today's cycle again.
+
 ## 0.7.2
 - **Yields from the US Treasury instead of FRED.** FRED's CSV answers 403 to every non-browser client (also
   from Home Assistant), so `world_markets` lost the 2-year yield, the 10-year real yield and the breakeven.

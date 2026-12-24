@@ -7,7 +7,7 @@ once, repeats it at most every REPEAT_HOURS and says when it is gone. The add-on
 """
 from datetime import datetime, timedelta
 
-from . import homeassistant
+from . import cycle_marker, homeassistant
 from .i18n import t
 
 REPEAT_HOURS = 6
@@ -69,6 +69,15 @@ class RunWatch:
     def cycle(self, code, err):
         if code:
             send(self.cfg(), t("alert_title"), t("alert_cycle_failed", code=code, err=err or "-"))
+
+    def daily(self, outcome, code, err):
+        """The result of cycle_marker.run_daily."""
+        if outcome == "ran":
+            self.cycle(code, err)
+        elif outcome == "orders":
+            send(self.cfg(), t("alert_title"), t("alert_cycle_cut_orders"))
+        elif outcome == "attempts":
+            send(self.cfg(), t("alert_title"), t("alert_cycle_cut_attempts", n=cycle_marker.MAX_ATTEMPTS))
 
     def refresh(self, code, err):
         if code:

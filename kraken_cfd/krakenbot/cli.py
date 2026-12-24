@@ -15,8 +15,8 @@ import time
 import traceback
 from datetime import datetime
 
-from . import (alerts, claude, config, costs, evaluation, exchange_stops, forecast, guard, homeassistant, indicators, journal, kraken, macro,
-               market, offline, portfolio, risk, triggers)
+from . import (alerts, claude, config, costs, cycle_marker, evaluation, exchange_stops, forecast, guard, homeassistant,
+               indicators, journal, kraken, macro, market, offline, portfolio, risk, triggers)
 from .i18n import set_language, t
 
 
@@ -129,6 +129,8 @@ def daily_cycle(cfg, state, live, offline_mode, mode, trigger=None):
     # In live the budget during the cycle is tracked on a copy (an estimate after orders) so several buys
     # at once cannot exceed the limits; at the end the real Kraken balance is read anyway.
     book = copy.deepcopy(state) if live else state
+    if live and not trigger:  # from here on an interrupted daily cycle is not repeated
+        cycle_marker.orders_started()
     rows = execute_signals(cfg, state, book, markets, prices, signals, live, pair_info, mode)
     for row in rows:
         row["cycle"] = cycle

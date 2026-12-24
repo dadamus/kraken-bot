@@ -198,3 +198,19 @@ def test_smoke_test_failure_cleans_up(kraken):
     assert not live.smoke_test(log=lines.append)
     assert kraken.positions == {} and kraken.orders == {}
     assert "do not switch live on" in lines[-1]
+
+
+def test_the_cycle_is_marked_before_its_first_real_order(lcfg, kraken, monkeypatch, no_data, tmp_path):
+    marker = tmp_path / ".last_run"
+    marker.write_text(f"{NOW:%Y-%m-%d} start 1")
+    monkeypatch.setenv("BOT_CYCLE_MARKER", str(marker))
+    broker, state = start(lcfg)
+    seen, send = [], futures.send_order
+
+    def spy(*args, **kwargs):
+        seen.append(marker.read_text())
+        return send(*args, **kwargs)
+    monkeypatch.setattr(futures, "send_order", spy)
+    cycle_with(lcfg, state, broker, {"XBTEUR": sig("long", 0.9), "PAXGEUR": sig("hold")}, NOW,
+               monkeypatch=monkeypatch)
+    assert seen and set(seen) == {f"{NOW:%Y-%m-%d} orders"}

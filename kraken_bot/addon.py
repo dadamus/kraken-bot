@@ -3,7 +3,8 @@
 Container entry point (Home Assistant add-on or standalone Docker): runs the bot on a schedule.
 
 - the full cycle (bot.py) once a day at run_time; if the container starts after that time and today's
-  cycle has not run yet (e.g. after a restart), the cycle starts right away,
+  cycle has not finished yet (e.g. a restart cut it off), the cycle starts right away - except when it was
+  cut off while sending real orders (krakenbot/cycle_marker.py),
 - a refresh (bot.py --ha: stop-loss / take-profit on the current price + Home Assistant entities)
   every refresh_minutes, and immediately after Home Assistant restarts; the refresh itself runs an extra
   model cycle when an event warrants one (krakenbot/triggers.py),
@@ -30,7 +31,7 @@ from pathlib import Path
 
 import requests
 
-from krakenbot import alerts, i18n, market, panel, risk  # the watcher uses exactly the guard's thresholds
+from krakenbot import alerts, cycle_marker, i18n, market, panel, risk  # the watcher uses exactly the guard's thresholds
 
 APP = Path(__file__).resolve().parent
 OPTIONS = Path(os.environ.get("ADDON_OPTIONS", "/data/options.json"))
@@ -136,6 +137,7 @@ def main():
     in_ha = bool(os.environ.get("SUPERVISOR_TOKEN"))
 
     os.environ["BOT_DATA_DIR"] = str(DATA)
+    os.environ[cycle_marker.ENV] = str(LAST_RUN)
     if in_ha:  # the add-on talks to Home Assistant through the Supervisor, no token to configure
         os.environ.setdefault("HA_URL", "http://supervisor/core")
         os.environ["HA_TOKEN"] = os.environ["SUPERVISOR_TOKEN"]
@@ -168,10 +170,8 @@ def main():
         today = now.strftime("%Y-%m-%d")
         minute = now.strftime("%H:%M")
         new_minute, last_minute = minute != last_minute, minute
-        done = LAST_RUN.read_text().strip() if LAST_RUN.exists() else ""
-        if minute >= opts["run_time"] and done != today:
-            LAST_RUN.write_text(today)  # written before the run: a failing cycle is not retried every minute
-            watch_runs.cycle(*run(*cycle_args))
+        if minute >= opts["run_time"] and not cycle_marker.done(LAST_RUN, today):
+            watch_runs.daily(*cycle_marker.run_daily(LAST_RUN, today, lambda: run(*cycle_args)))
             last_refresh = time.monotonic()
         elif time.monotonic() - last_refresh >= refresh * 60 or (new_minute and ha_lost_states()):
             watch_runs.refresh(*run("--ha", *cycle_args))
